@@ -1,0 +1,16 @@
+# API
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-dotenv>=1.0
+pydantic>=2.7
+
+# LLM (Claude) and embeddings (Gemini Embedding 2)
+anthropic>=2.18
+google-genai>=3.0
+
+# Database
+pymongo>=4.8
+numpy>=1.26
+
+# PDF text extraction (sample ingestion)
+pypdf>=4.0

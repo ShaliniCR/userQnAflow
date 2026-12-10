@@ -1,0 +1,85 @@
+"""Capture screenshots of the running app with real models (Claude + Gemini + MongoDB).
+
+Start the app first (`python app.py`), ingest the sample PDFs, then:
+    python scripts/capture_screenshots.py [--url http://127.0.0.1:8000] [--out screenshots]
+
+It walks the flow in the workflow diagram: a new question, a follow-up (memory + contextualization),
+a topic change (context-bleeding guard), an off-topic query (skipped), a thumbs down with reasons,
+and the feedback dashboard. Each run sends ~4 questions to the live models.
+"""
+import argparse
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ANSWER_TIMEOUT = 180_000
+
+
+def wait_answers(page, n):
+    page.wait_for_function(f"document.querySelectorAll('.msg.assistant:not(.pending) .card').length >= {n}", timeout=ANSWER_TIMEOUT)
+
+
+def ask(page, text, n):
+    page.fill("#question", text)
+    page.keyboard.press("Enter")
+    wait_answers(page, n)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--url", default="http://127.0.0.1:8000")
+    ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "screenshots"))
+    args = ap.parse_args()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(channel="chrome")
+        except Exception:
+            browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 960})
+        page.goto(args.url)
+        page.wait_for_selector("text=MongoDB connected")
+        page.screenshot(path=str(out / "01_start.png"))
+
+        ask(page, "How do GLP-1 receptor agonists cause weight loss, and how much weight do people lose in trials?", 1)
+        page.locator("details.trace").last.evaluate("el => el.open = true")
+        page.screenshot(path=str(out / "02_answer_with_citations.png"))
+        page.locator("details.trace").last.scroll_into_view_if_needed()
+        page.screenshot(path=str(out / "03_pipeline_trace.png"))
+
+        ask(page, "What happens when people stop taking them?", 2)
+        page.locator(".msg.assistant").last.scroll_into_view_if_needed()
+        page.screenshot(path=str(out / "04_follow_up_with_memory.png"))
+
+        ask(page, "Does the gut microbiome affect response to checkpoint inhibitors?", 3)
+        page.locator("details.trace").last.evaluate("el => el.open = true")
+        page.locator(".msg.assistant").last.scroll_into_view_if_needed()
+        page.screenshot(path=str(out / "05_topic_shift.png"))
+
+        ask(page, "Can you recommend a good pizza recipe?", 4)
+        page.locator(".msg.assistant").last.scroll_into_view_if_needed()
+        page.screenshot(path=str(out / "06_off_topic_skipped.png"))
+
+        target = page.locator(".msg.assistant").nth(1)
+        target.scroll_into_view_if_needed()
+        target.locator("[data-rate=down]").click()
+        target.locator(".reason", has_text="Incomplete").click()
+        target.locator("textarea").fill("Would like the regain numbers from the withdrawal trials too.")
+        target.locator(".fb-form").scroll_into_view_if_needed()
+        page.screenshot(path=str(out / "07_thumbs_down_feedback.png"))
+        target.locator("button[type=submit]").click()
+        page.wait_for_selector("text=Feedback recorded. Thank you.")
+        page.locator(".msg.assistant").first.locator("[data-rate=up]").click()
+        page.wait_for_timeout(5000)  # let the background summary refresh land
+
+        page.click("[data-view=dashboard]")
+        page.wait_for_selector("text=Recent thumbs-down feedback")
+        page.screenshot(path=str(out / "08_feedback_dashboard.png"), full_page=True)
+        browser.close()
+    print("Screenshots saved to", out)
+
+
+if __name__ == "__main__":
+    main()

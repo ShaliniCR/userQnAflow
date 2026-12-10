@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ResearchOS · Research Q&amp;A</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23257de0'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='Arial' font-weight='700'>R</text></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Conversations">
+    <div class="brand"><span class="logo">R</span><div><strong>ResearchOS</strong><small>Research Q&amp;A</small></div></div>
+    <button id="newChat" class="btn primary block" type="button">+ New conversation</button>
+    <nav class="views" aria-label="Views">
+      <button class="view-btn active" data-view="chat" type="button">Chat</button>
+      <button class="view-btn" data-view="dashboard" type="button">Feedback dashboard</button>
+    </nav>
+    <div class="list-label">Recent conversations</div>
+    <ul id="convList" class="conv-list"></ul>
+    <div id="health" class="health" aria-live="polite"></div>
+  </aside>
+
+  <main class="main">
+    <!-- Chat view -->
+    <section id="chatView" class="view chat-view">
+      <header class="chat-header">
+        <div>
+          <h1 id="chatTitle">New conversation</h1>
+          <p class="muted" id="chatSubtitle">Ask a research question. Answers come from the publication library, with citations.</p>
+        </div>
+        <button id="toggleMemory" class="btn ghost" type="button" aria-expanded="true" aria-controls="memoryPanel">Memory</button>
+      </header>
+      <div class="chat-body">
+        <div id="messages" class="messages" aria-live="polite">
+          <div id="emptyState" class="empty">
+            <h2>What would you like to know?</h2>
+            <p class="muted">Try one of these questions:</p>
+            <div class="suggestions">
+              <button class="chip" type="button">How do GLP-1 receptor agonists cause weight loss?</button>
+              <button class="chip" type="button">Does the gut microbiome affect response to checkpoint inhibitors?</button>
+              <button class="chip" type="button">Which sleep stage supports memory consolidation?</button>
+            </div>
+          </div>
+        </div>
+        <aside id="memoryPanel" class="memory-panel" aria-label="Conversation memory">
+          <h3>Conversation memory</h3>
+          <div class="mem-block"><div class="mem-label">Active research topic</div><div id="memTopic" class="mem-value">—</div></div>
+          <div class="mem-block"><div class="mem-label">Summary snapshot (long-term)</div><div id="memSummary" class="mem-value small">No summary yet. Older turns are summarized once they leave the short-term window.</div></div>
+          <div class="mem-block"><div class="mem-label">Publications in focus</div><ul id="memPubs" class="mem-pubs"><li class="muted">—</li></ul></div>
+          <div class="mem-block"><div class="mem-label">Short-term window</div><div id="memWindow" class="mem-value small">—</div></div>
+          <div class="mem-block"><div class="mem-label">Tokens used in this conversation</div><div id="memTokens" class="mem-value small">—</div></div>
+        </aside>
+      </div>
+      <form id="askForm" class="composer" autocomplete="off">
+        <textarea id="question" rows="1" maxlength="2000" placeholder="Ask a research question… (Enter to send, Shift+Enter for a new line)" aria-label="Your question"></textarea>
+        <div class="composer-side">
+          <span id="charCount" class="muted small">0 / 2000</span>
+          <button id="sendBtn" class="btn primary" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Dashboard view -->
+    <section id="dashboardView" class="view dashboard-view viz-root" hidden>
+      <header class="chat-header">
+        <div>
+          <h1>Feedback dashboard</h1>
+          <p class="muted">How users rate answers, why they give a thumbs down, and how queries are routed.</p>
+        </div>
+        <button id="refreshDash" class="btn ghost" type="button">Refresh</button>
+      </header>
+      <div id="dashBody" class="dash-body"></div>
+    </section>
+  </main>
+</div>
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
