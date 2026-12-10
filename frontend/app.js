@@ -17,6 +17,7 @@
   const fmt = (n) => (n >= 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "K" : Number(n || 0).toLocaleString());
   const pct = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
   const when = (iso) => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(); };
+  const plain = (md) => String(md ?? "").replace(/\*\*|__|`/g, "").replace(/^\s*[-*•]\s+/gm, "").replace(/\s+/g, " ").trim();
 
   async function api(path, opts = {}) {
     const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
@@ -385,7 +386,7 @@
       </div>
       <div class="panel"><div class="head"><h3>Recent thumbs-down feedback</h3><span class="muted small">${neg.length} shown</span></div>
         ${neg.length ? `<table class="data-table"><thead><tr><th style="width:22%">Question</th><th style="width:34%">Answer</th><th>Reasons</th><th>Comment</th><th>When</th><th></th></tr></thead><tbody>` +
-          neg.map((n) => `<tr><td><div class="clip">${esc(n.question)}</div></td><td><div class="clip">${esc(n.answer)}</div></td><td>${(n.reasons || []).map((r) => `<span class="tag">${esc(d.reason_labels[r] || r)}</span>`).join("") || "—"}</td><td>${esc(n.comment) || "—"}</td><td class="small muted">${esc(when(n.updated_at))}</td><td><button type="button" class="linkish" data-open="${esc(n.conversation_id)}">Open</button></td></tr>`).join("") + `</tbody></table>`
+          neg.map((n) => `<tr><td><div class="clip">${esc(n.question)}</div></td><td><div class="clip">${esc(plain(n.answer))}</div></td><td>${(n.reasons || []).map((r) => `<span class="tag">${esc(d.reason_labels[r] || r)}</span>`).join("") || "—"}</td><td>${esc(n.comment) || "—"}</td><td class="small muted">${esc(when(n.updated_at))}</td><td><button type="button" class="linkish" data-open="${esc(n.conversation_id)}">Open</button></td></tr>`).join("") + `</tbody></table>`
           : `<div class="empty-panel">No thumbs-down feedback yet. When users click 👎 and say what went wrong, it appears here.</div>`}
       </div>`;
   }

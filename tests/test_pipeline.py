@@ -99,6 +99,14 @@ def test_no_evidence_skips_answer_model(qa, monkeypatch):
     assert r["message"]["meta"]["no_evidence"] is True
 
 
+def test_no_evidence_keeps_previous_active_topic(qa, monkeypatch):
+    first = answer_question("How do GLP-1 receptor agonists cause weight loss?")
+    monkeypatch.setattr(config, "MIN_SIMILARITY", 0.99)
+    answer_question("Which sleep stage supports memory consolidation?", first["conversation_id"])
+    doc = db.conversations().find_one({"_id": first["conversation_id"]})
+    assert doc["active_context"]["topic"] == "glp-1"
+
+
 def test_complex_question_routes_to_most_capable_model(qa):
     r = answer_question("Compare GLP-1 agonists semaglutide and tirzepatide weight loss")
     assert qa["llm"].of("answer")[0]["model"] == config.MODEL_ANSWER_COMPLEX

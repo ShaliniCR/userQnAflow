@@ -59,7 +59,7 @@ class Config:
         self.RERANK_K = _int("RERANK_K", 5)
         self.NUM_CANDIDATES = _int("NUM_CANDIDATES", 150)
         # Chunks whose cosine similarity to the question is below this are dropped as irrelevant.
-        self.MIN_SIMILARITY = _float("MIN_SIMILARITY", 0.45)
+        self.MIN_SIMILARITY = _float("MIN_SIMILARITY", 0.65)
         self.HYDE_ENABLED = _bool("HYDE_ENABLED", True)
         self.HYDE_WEIGHT = _float("HYDE_WEIGHT", 0.5)
 

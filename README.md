@@ -8,7 +8,7 @@ context bleeding).
 
 **Stack:** FastAPI · MongoDB Atlas (Vector Search) · Gemini Embedding 2 (768-d) · Claude (Haiku 5.5 / Sonnet 5.5 / Opus 5.5) · plain HTML/JS UI
 
-![Answer with citations](screenshots/offline-test-mode/1_answer.png)
+![Answer with citations](screenshots/02_answer_with_citations.png)
 
 ## The flow
 
@@ -74,11 +74,22 @@ feedback and the dashboard. `tests/test_e2e_ui.py` drives the real UI in Chrome 
 
 ## Screenshots
 
-* [screenshots/offline-test-mode/](screenshots/offline-test-mode/): captured by the browser test. Answers come
-  from the **scripted test model**, not Claude, so the answer text is placeholder; the layout, sources, trace,
-  feedback form and dashboard are the real UI.
-* Live screenshots with real models: start the app, then `python scripts/capture_screenshots.py`
-  (writes `screenshots/01_start.png` … `08_feedback_dashboard.png`; sends about four questions to the models).
+Captured from a live run (Claude, Gemini Embedding 2, MongoDB Atlas Vector Search) on the three draft PDFs with
+`python scripts/capture_screenshots.py`:
+
+| | |
+|---|---|
+| [01_start.png](screenshots/01_start.png) | Empty chat with suggested questions |
+| [02_answer_with_citations.png](screenshots/02_answer_with_citations.png) | Answer with [n] citations and source cards (title, DOI, page, similarity) |
+| [03_pipeline_trace.png](screenshots/03_pipeline_trace.png) | "How this answer was built": planner, HyDE passage, top 10, top 5, model, tokens |
+| [04_follow_up_with_memory.png](screenshots/04_follow_up_with_memory.png) | Follow-up "What happens when people stop taking them?" resolved from memory |
+| [05_topic_shift.png](screenshots/05_topic_shift.png), [05b](screenshots/05b_topic_shift_trace.png) | New topic: earlier turns left out of the prompt (context-bleeding guard) |
+| [06_off_topic_skipped.png](screenshots/06_off_topic_skipped.png) | Off-topic question answered by the planner only (no retrieval, no answer model) |
+| [07_thumbs_down_feedback.png](screenshots/07_thumbs_down_feedback.png) | Thumbs-down form with reasons and comment |
+| [08_feedback_dashboard.png](screenshots/08_feedback_dashboard.png) | Feedback dashboard |
+
+[screenshots/offline-test-mode/](screenshots/offline-test-mode/) holds the shots taken by the browser test, where
+answers come from the scripted test model, not Claude.
 
 ## API
 
@@ -106,8 +117,9 @@ feedback and the dashboard. `tests/test_e2e_ui.py` drives the real UI in Chrome 
 ## Configuration
 
 All settings are environment variables; see [.env.template](.env.template) and [qna/config.py](qna/config.py).
-The ones you are most likely to tune: `MIN_SIMILARITY` (relevance threshold, default 0.45; tune on your
-corpus), `MEMORY_WINDOW_TURNS` (4), `MEMORY_TOKEN_BUDGET` (1200), `MODEL_*` (routing), `HYDE_ENABLED`.
+The ones you are most likely to tune: `MIN_SIMILARITY` (relevance threshold, default 0.65; with
+gemini-embedding-2 the sample library's relevant chunks scored 0.74–0.86 and unrelated questions 0.51–0.59,
+so re-check it on your corpus), `MEMORY_WINDOW_TURNS` (4), `MEMORY_TOKEN_BUDGET` (1200), `MODEL_*` (routing), `HYDE_ENABLED`.
 
 Answer calls to Sonnet 5.5 and Opus 5.5 enable Anthropic's server-side refusal fallback
 (`fallbacks: "default"`); set `REFUSAL_FALLBACKS=false` to turn it off.

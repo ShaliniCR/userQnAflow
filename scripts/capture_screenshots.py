@@ -19,6 +19,13 @@ def wait_answers(page, n):
     page.wait_for_function(f"document.querySelectorAll('.msg.assistant:not(.pending) .card').length >= {n}", timeout=ANSWER_TIMEOUT)
 
 
+def show_top(page, idx, user=False):
+    """Scroll so answer idx (or the question just above it) is at the top of the chat."""
+    sel = ".msg.user" if user else ".msg.assistant:not(.pending)"
+    page.locator(sel).nth(idx).evaluate("el => el.scrollIntoView({block: 'start'})")
+    page.wait_for_timeout(300)
+
+
 def ask(page, text, n):
     page.fill("#question", text)
     page.keyboard.press("Enter")
@@ -44,22 +51,29 @@ def main():
         page.screenshot(path=str(out / "01_start.png"))
 
         ask(page, "How do GLP-1 receptor agonists cause weight loss, and how much weight do people lose in trials?", 1)
-        page.locator("details.trace").last.evaluate("el => el.open = true")
+        show_top(page, 0)
         page.screenshot(path=str(out / "02_answer_with_citations.png"))
-        page.locator("details.trace").last.scroll_into_view_if_needed()
+        trace = page.locator("details.trace").last
+        trace.evaluate("el => el.open = true")
+        trace.evaluate("el => el.scrollIntoView({block: 'start'})")
         page.screenshot(path=str(out / "03_pipeline_trace.png"))
+        trace.evaluate("el => el.open = false")
 
         ask(page, "What happens when people stop taking them?", 2)
-        page.locator(".msg.assistant").last.scroll_into_view_if_needed()
+        show_top(page, 1, user=True)
         page.screenshot(path=str(out / "04_follow_up_with_memory.png"))
 
         ask(page, "Does the gut microbiome affect response to checkpoint inhibitors?", 3)
-        page.locator("details.trace").last.evaluate("el => el.open = true")
-        page.locator(".msg.assistant").last.scroll_into_view_if_needed()
+        show_top(page, 2, user=True)
         page.screenshot(path=str(out / "05_topic_shift.png"))
+        trace = page.locator("details.trace").last
+        trace.evaluate("el => el.open = true")
+        trace.evaluate("el => el.scrollIntoView({block: 'start'})")
+        page.screenshot(path=str(out / "05b_topic_shift_trace.png"))
+        trace.evaluate("el => el.open = false")
 
         ask(page, "Can you recommend a good pizza recipe?", 4)
-        page.locator(".msg.assistant").last.scroll_into_view_if_needed()
+        show_top(page, 3, user=True)
         page.screenshot(path=str(out / "06_off_topic_skipped.png"))
 
         target = page.locator(".msg.assistant").nth(1)

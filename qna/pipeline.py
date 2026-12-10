@@ -139,7 +139,7 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
             trace.add("skip", "No chunk passed the relevance threshold; answer model not called")
             return _finish(conversation_id, is_new, NO_EVIDENCE_REPLY, [], {**meta, "no_evidence": True},
                            usage=plan.usage, models={"planner": plan.model}, trace=trace, started=started,
-                           active_context=mem.next_active_context(memory, plan.topic, plan.topic_shift, []))
+                           active_context=None)  # nothing found: keep the previous topic for follow-ups
 
         # 6-7. Claude answer with context, metadata and top 5 chunks
         out = generate_answer(question, plan.standalone_question, r["chunks"], ctx["text"], plan.complexity)

@@ -48,8 +48,11 @@ Otherwise repeat the question, fixing only obvious typos. Keep the user's meanin
 - hyde_passage: for research questions, 2-4 sentences written like a passage from a scientific paper that would \
 answer the standalone question, using the field's typical terminology. It is used only to find documents, so \
 plausible is enough. "" for other intents.
-- complexity: "complex" when the answer needs comparing or synthesising several studies, mechanisms, \
-trade-offs, or multi-part reasoning; otherwise "simple".
+- complexity: "simple" by default. Most questions are simple, including how/why questions about one topic, \
+questions with two related parts, and follow-ups. Use "complex" ONLY when the question explicitly asks to \
+compare or reconcile different studies, drugs, or topics, to weigh conflicting evidence, or to synthesise \
+across several distinct research areas. A more capable, more expensive model answers "complex" questions, \
+so do not over-use it.
 - reply: for smalltalk and off_topic, one or two friendly sentences to send the user (for off_topic, say you \
 only answer research questions about the publication library and invite one). "" otherwise."""
 
