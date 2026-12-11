@@ -14,7 +14,7 @@
 | Gemini Embedding 2 converts the question into a 768-dimensional vector | [retrieval.py](../qna/retrieval.py) `query_vectors` | One batch call embeds question + HyDE passage |
 | MongoDB Vector Search (Cosine Similarity) | `retrieval.vector_search` | Atlas `$vectorSearch` (numCandidates 150, limit 10); in-app cosine fallback |
 | Retrieve Top 10 Chunks | `RETRIEVE_K=10` | |
-| Rerank and Select Top 5 | `retrieval.rerank` | 0.75 × cosine + 0.25 × keyword overlap, MMR for diversity, `MIN_SIMILARITY` cut |
+| Rerank and Select Top 5 | `retrieval.select_top`, [reranker.py](../qna/reranker.py) | `MIN_SIMILARITY` gate, then Voyage reranker (`rerank-2.5`) when `VOYAGE_API_KEY` is set; heuristic fallback (0.75 × cosine + 0.25 × keyword overlap, MMR) without a key or if Voyage fails |
 | Send relevant conversation context and publication metadata along with the top 5 chunks to Claude API | [answer.py](../qna/answer.py) | Title, journal, year, DOI, PMID, page per source |
 | Generate Scientific Answer | `answer.generate_answer` | Cited `[n]`; invalid citation numbers removed |
 | Display Answer in Chatbot along with source citation | frontend | Citation chips scroll to the source card; DOI and PubMed links |

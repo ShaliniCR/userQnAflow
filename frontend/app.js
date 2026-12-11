@@ -165,7 +165,7 @@
     context: (d) => `${d.tokens} of ${d.budget} memory tokens · ${d.turns_included}/${d.turns_available} recent turns${d.summary_used ? " + summary" : ""}`,
     embedding: (d) => `${d.dimensions}-dimensional vector${d.hyde_used ? " (question + HyDE passage)" : ""}`,
     vector_search: (d) => `${d.method === "atlas_vector_search" ? "Atlas $vectorSearch" : "In-app cosine"} · ` + (d.results || []).map((r) => `${esc(r.title.split(":")[0])} p.${r.page} (${r.score.toFixed(2)})`).slice(0, 10).join(", "),
-    rerank: (d) => `Similarity ≥ ${d.min_similarity} · ` + ((d.results || []).map((r) => `${esc(r.title.split(":")[0])} p.${r.page} (${r.score.toFixed(2)})`).join(", ") || "none passed"),
+    rerank: (d) => `${d.method === "voyage" ? `Voyage ${esc(d.model)}${d.tokens ? ` (${fmt(d.tokens)} tokens)` : ""} · relevance scores` : d.fallback_reason ? `Heuristic (Voyage unavailable: ${esc(d.fallback_reason)})` : "Heuristic: similarity + keywords + MMR"} · gate: similarity ≥ ${d.min_similarity} · ` + ((d.results || []).map((r) => `${esc(r.title.split(":")[0])} p.${r.page} (${r.score.toFixed(2)})`).join(", ") || "none passed"),
     answer: (d) => `${esc(d.model)}${d.routed_for ? ` (routed: ${esc(d.routed_for)})` : ""} · ${fmt(d.usage?.input_tokens)} in / ${fmt(d.usage?.output_tokens)} out tokens${d.cited ? ` · cited [${d.cited.join(", ")}]` : ""}`,
     skip: (d) => (d.intent ? `Intent <code>${esc(d.intent)}</code>` : ""),
     error: (d) => esc(d.message || ""),
@@ -198,6 +198,7 @@
       s.doi ? `DOI <a href="https://doi.org/${encodeURI(s.doi)}" target="_blank" rel="noopener">${esc(s.doi)}</a>` : "",
       s.pmid ? `PMID <a href="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(s.pmid)}/" target="_blank" rel="noopener">${esc(s.pmid)}</a>` : "",
       s.page != null ? `page ${esc(s.page)}` : "", `similarity ${Number(s.similarity).toFixed(2)}`,
+      s.rerank_score != null ? `rerank ${Number(s.rerank_score).toFixed(2)}` : "",
     ].filter(Boolean).join(" · ");
     return `<div class="source ${s.cited ? "" : "uncited"}" data-source="${s.n}"><span class="n">${s.n}</span><div><div class="t">${esc(s.title)}</div><div class="m">${meta}</div><div class="s">${esc(s.snippet)}</div></div></div>`;
   }
@@ -209,6 +210,7 @@
     if (meta.is_follow_up) b.push(`<span class="badge accent">follow-up</span>`);
     if (meta.topic_shift) b.push(`<span class="badge accent">new topic</span>`);
     if (meta.hyde_used) b.push(`<span class="badge">HyDE</span>`);
+    if (meta.reranker === "voyage") b.push(`<span class="badge">Voyage rerank</span>`);
     if (meta.models?.answer) b.push(`<span class="badge">${esc(meta.models.answer)}</span>`);
     const u = meta.usage || {};
     if (u.input_tokens || u.output_tokens) b.push(`<span class="badge">${fmt(u.input_tokens)} in · ${fmt(u.output_tokens)} out tokens</span>`);

@@ -5,9 +5,15 @@ vectors averaged. A passage written like an answer sits closer to real answering
 question does, which improves recall. Reranking then scores candidates against the *question* vector
 alone, so a hypothetical passage that drifted from the question cannot push off-topic chunks to the top.
 
-Rerank score = 0.75 x cosine(question, chunk) + 0.25 x keyword overlap, then maximal marginal relevance
-(MMR) keeps the final five diverse instead of five near-copies of the same paragraph. Chunks below
-MIN_SIMILARITY are dropped, so an out-of-library question gets "not found" rather than a forced answer.
+Relevance gate: chunks whose cosine similarity to the question is below MIN_SIMILARITY are dropped, so an
+out-of-library question gets "not found" rather than a forced answer.
+
+Reranking the rest to the top 5:
+  * Voyage AI reranker (rerank-2.5 by default) when VOYAGE_API_KEY is set: a cross-encoder that reads the
+    question and each chunk together, so it judges whether the chunk answers the question, not just whether
+    it is on the same topic.
+  * Heuristic fallback (no key, or the Voyage call fails): 0.75 x cosine + 0.25 x keyword overlap, then
+    maximal marginal relevance (MMR) so the five are diverse rather than near-copies.
 """
 import logging
 import re
@@ -15,7 +21,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from . import db
+from . import db, reranker
 from .config import config
 from .embeddings import embed, normalize
 
@@ -94,11 +100,8 @@ def _keyword_overlap(question_terms: set, text: str) -> float:
     return len(question_terms & _terms(text)) / len(question_terms)
 
 
-def rerank(candidates: List[dict], qvec: List[float], question: str, k: Optional[int] = None,
-           mmr_lambda: float = 0.75) -> List[dict]:
-    k = k or config.RERANK_K
-    if not candidates:
-        return []
+def _gate(candidates: List[dict], qvec: List[float], question: str) -> List[dict]:
+    """Score every candidate against the question; drop those below MIN_SIMILARITY (the relevance gate)."""
     q = np.asarray(qvec, dtype=np.float32)
     qterms = _terms(question)
     pool = []
@@ -113,6 +116,18 @@ def rerank(candidates: List[dict], qvec: List[float], question: str, k: Optional
             continue
         kw = _keyword_overlap(qterms, f"{c.get('title', '')} {c.get('text', '')}")
         pool.append({**c, "_vec": emb, "similarity": sim, "keyword": kw, "relevance": 0.75 * sim + 0.25 * kw})
+    return pool
+
+
+def _strip_vectors(chunks: List[dict]) -> List[dict]:
+    for s in chunks:
+        s.pop("_vec", None)
+        s.pop("embedding", None)
+    return chunks
+
+
+def _mmr_select(pool: List[dict], k: int, mmr_lambda: float) -> List[dict]:
+    pool = list(pool)
     selected: List[dict] = []
     while pool and len(selected) < k:
         def mmr(c):
@@ -121,16 +136,43 @@ def rerank(candidates: List[dict], qvec: List[float], question: str, k: Optional
         best = max(pool, key=mmr)
         pool.remove(best)
         selected.append(best)
-    for s in selected:
-        s.pop("_vec", None)
-        s.pop("embedding", None)
     return selected
+
+
+def rerank(candidates: List[dict], qvec: List[float], question: str, k: Optional[int] = None,
+           mmr_lambda: float = 0.75) -> List[dict]:
+    """Heuristic reranker: similarity + keyword overlap, then MMR for diversity. No model call."""
+    k = k or config.RERANK_K
+    return _strip_vectors(_mmr_select(_gate(candidates, qvec, question), k, mmr_lambda))
+
+
+def select_top(candidates: List[dict], qvec: List[float], question: str, k: Optional[int] = None) -> Tuple[List[dict], dict]:
+    """Top 10 -> top 5. Voyage reranker when enabled, the heuristic otherwise or if Voyage fails.
+
+    Both share the relevance gate, so an out-of-library question is still answered "not found"
+    without spending a rerank call.
+    """
+    k = k or config.RERANK_K
+    pool = _gate(candidates, qvec, question)
+    if not pool:
+        return [], {"method": "none", "reason": "no chunk passed the relevance threshold"}
+    if reranker.enabled():
+        try:
+            order, tokens = reranker.voyage_rerank(question, pool, k)
+            chosen = []
+            for idx, score in order:
+                chosen.append({**pool[idx], "rerank_score": score, "relevance": score})
+            return _strip_vectors(chosen), {"method": "voyage", "model": config.VOYAGE_RERANK_MODEL, "tokens": tokens}
+        except Exception as e:  # network, auth, quota: never fail the answer because of the reranker
+            logger.warning("Voyage rerank failed, using heuristic reranker: %s", e)
+            return _strip_vectors(_mmr_select(pool, k, 0.75)), {"method": "heuristic", "fallback_reason": str(e)[:200]}
+    return _strip_vectors(_mmr_select(pool, k, 0.75)), {"method": "heuristic"}
 
 
 def retrieve(standalone_question: str, hyde_passage: str = "") -> dict:
     qvec, svec, hyde_used = query_vectors(standalone_question, hyde_passage)
     candidates, info = vector_search(svec)
-    top = rerank(candidates, qvec, standalone_question)
+    top, rerank_info = select_top(candidates, qvec, standalone_question)
     for c in candidates:
         c.pop("embedding", None)
     return {
@@ -138,5 +180,6 @@ def retrieve(standalone_question: str, hyde_passage: str = "") -> dict:
         "chunks": top,
         "hyde_used": hyde_used,
         "search": info,
+        "rerank": rerank_info,
         "dimensions": len(qvec),
     }

@@ -60,6 +60,11 @@ class Config:
         self.NUM_CANDIDATES = _int("NUM_CANDIDATES", 150)
         # Chunks whose cosine similarity to the question is below this are dropped as irrelevant.
         self.MIN_SIMILARITY = _float("MIN_SIMILARITY", 0.65)
+        # Reranker for top 10 -> top 5: "auto" uses Voyage when VOYAGE_API_KEY is set, else the heuristic.
+        self.RERANKER = os.getenv("RERANKER", "auto").strip().lower()
+        self.VOYAGE_API_KEY = os.getenv("VOYAGE_API_KEY", "")
+        self.VOYAGE_RERANK_MODEL = os.getenv("VOYAGE_RERANK_MODEL", "rerank-2.5")
+        self.VOYAGE_BASE_URL = os.getenv("VOYAGE_BASE_URL", "")
         self.HYDE_ENABLED = _bool("HYDE_ENABLED", True)
         self.HYDE_WEIGHT = _float("HYDE_WEIGHT", 0.5)
 

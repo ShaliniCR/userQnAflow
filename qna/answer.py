@@ -122,6 +122,7 @@ def source_cards(chunks: List[dict], cited: List[int]) -> List[dict]:
             "authors": meta.get("authors", ""),
             "snippet": truncate_to_tokens(" ".join((c.get("text") or "").split()), 70),
             "similarity": round(float(c.get("similarity", c.get("vector_score", 0.0))), 4),
+            "rerank_score": round(float(c["rerank_score"]), 4) if c.get("rerank_score") is not None else None,
             "chunk_id": c.get("_id", ""),
         })
     return cards

@@ -8,6 +8,9 @@ pydantic>=2.7
 anthropic>=2.18
 google-genai>=3.0
 
+# Reranker (optional: used when VOYAGE_API_KEY is set)
+voyageai>=0.3
+
 # Database
 pymongo>=4.8
 numpy>=1.26

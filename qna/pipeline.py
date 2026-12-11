@@ -130,11 +130,16 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
         trace.add("vector_search", f"Vector search returned the top {len(r['candidates'])} chunks",
                   method=r["search"]["method"], k=config.RETRIEVE_K,
                   results=[_brief(c, "vector_score") for c in r["candidates"]])
-        trace.add("rerank", f"Reranked and kept the top {len(r['chunks'])}",
-                  k=config.RERANK_K, min_similarity=config.MIN_SIMILARITY,
+        rk = r["rerank"]
+        rk_label = {"voyage": f"Voyage {rk.get('model')}", "heuristic": "heuristic"}.get(rk["method"], rk["method"])
+        trace.add("rerank", f"Reranked ({rk_label}) and kept the top {len(r['chunks'])}",
+                  k=config.RERANK_K, min_similarity=config.MIN_SIMILARITY, method=rk["method"],
+                  model=rk.get("model"), tokens=rk.get("tokens"), fallback_reason=rk.get("fallback_reason"),
                   results=[_brief(c, "relevance") for c in r["chunks"]])
 
         meta["hyde_used"] = r["hyde_used"]
+        meta["reranker"] = r["rerank"]["method"]
+        reranker_model = r["rerank"].get("model") if r["rerank"]["method"] == "voyage" else None
         if not r["chunks"]:
             trace.add("skip", "No chunk passed the relevance threshold; answer model not called")
             return _finish(conversation_id, is_new, NO_EVIDENCE_REPLY, [], {**meta, "no_evidence": True},
@@ -149,7 +154,8 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
         cited_sources = [s for s in out["sources"] if s["cited"]]
         return _finish(conversation_id, is_new, out["text"], out["sources"], meta,
                        usage=_sum_usage(plan.usage, out["usage"]),
-                       models={"planner": plan.model, "answer": out["model"]}, trace=trace, started=started,
+                       models={"planner": plan.model, "reranker": reranker_model, "answer": out["model"]},
+                       trace=trace, started=started,
                        active_context=mem.next_active_context(memory, plan.topic, plan.topic_shift, cited_sources))
     except LLMError as e:
         logger.error("Model call failed: %s", e)

@@ -6,7 +6,7 @@ ResearchOS workflow diagram, plus the review notes attached to it (HyDE, a sub-a
 with a dashboard, memory windows, model routing, skipping irrelevant queries, token optimization, and
 context bleeding).
 
-**Stack:** FastAPI · MongoDB Atlas (Vector Search) · Gemini Embedding 2 (768-d) · Claude (Haiku 5.5 / Sonnet 5.5 / Opus 5.5) · plain HTML/JS UI
+**Stack:** FastAPI · MongoDB Atlas (Vector Search) · Gemini Embedding 2 (768-d) · Voyage AI reranker · Claude (Haiku 5.5 / Sonnet 5.5 / Opus 5.5) · plain HTML/JS UI
 
 ![Answer with citations](screenshots/02_answer_with_citations.png)
 
@@ -24,7 +24,7 @@ Contextualize (standalone question) · detect topic shift · write HyDE passage 
       ▼
 Gemini Embedding 2 (question + HyDE passage, 768-d)
       ▼
-MongoDB $vectorSearch (cosine) ──► top 10 chunks ──► rerank (similarity + keywords + MMR) ──► top 5
+MongoDB $vectorSearch (cosine) ──► top 10 chunks ──► relevance gate ──► Voyage reranker (or heuristic) ──► top 5
       │  nothing above the relevance threshold ──► "not in the library" (no large model) ──► save
       ▼
 Claude (Sonnet for simple, Opus for complex) with effective memory window + publication metadata + top 5 chunks
@@ -69,7 +69,7 @@ pytest -m "not e2e"    # skip the browser test
 
 The suite covers every branch of the flow (new conversation, follow-up, topic shift, off-topic and small talk
 skips, chat-about-chat, no evidence, model failure, routing), memory windows and summary snapshots, ingestion
-schema, HyDE fusion, Atlas `$vectorSearch` stage and fallback, reranking and MMR, citation handling, the API,
+schema, HyDE fusion, Atlas `$vectorSearch` stage and fallback, Voyage reranking and its fallback, heuristic reranking and MMR, citation handling, the API,
 feedback and the dashboard. `tests/test_e2e_ui.py` drives the real UI in Chrome with Playwright.
 
 ## Screenshots
@@ -120,6 +120,11 @@ All settings are environment variables; see [.env.template](.env.template) and [
 The ones you are most likely to tune: `MIN_SIMILARITY` (relevance threshold, default 0.65; with
 gemini-embedding-2 the sample library's relevant chunks scored 0.74–0.86 and unrelated questions 0.51–0.59,
 so re-check it on your corpus), `MEMORY_WINDOW_TURNS` (4), `MEMORY_TOKEN_BUDGET` (1200), `MODEL_*` (routing), `HYDE_ENABLED`.
+
+**Reranker.** Set `VOYAGE_API_KEY` (from dashboard.voyageai.com) to rerank the top 10 with Voyage
+(`VOYAGE_RERANK_MODEL`, default `rerank-2.5`). Without a key, or if a Voyage call fails, the built-in heuristic
+(similarity + keyword overlap + MMR) is used and the trace says so. `RERANKER=heuristic` forces the heuristic.
+Either way, chunks below `MIN_SIMILARITY` are dropped first, so out-of-library questions cost no rerank call.
 
 Answer calls to Sonnet 5.5 and Opus 5.5 enable Anthropic's server-side refusal fallback
 (`fallbacks: "default"`); set `REFUSAL_FALLBACKS=false` to turn it off.

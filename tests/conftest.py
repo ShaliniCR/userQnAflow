@@ -116,6 +116,13 @@ class FakeLLM:
         return [c for c in self.calls if c["purpose"] == purpose]
 
 
+@pytest.fixture(autouse=True)
+def no_real_reranker(monkeypatch):
+    """Never call the real Voyage API from tests, even if VOYAGE_API_KEY is in .env."""
+    monkeypatch.setattr(config, "RERANKER", "heuristic")
+    monkeypatch.setattr("qna.reranker._client", None)
+
+
 @pytest.fixture
 def mongo(monkeypatch):
     monkeypatch.setattr(dbmod, "_client", mongomock.MongoClient())
