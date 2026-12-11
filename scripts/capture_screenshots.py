@@ -6,8 +6,12 @@ Start the app first (`python app.py`), ingest the sample PDFs, then:
 It walks the flow in the workflow diagram: a new question, a follow-up (memory + contextualization),
 a topic change (context-bleeding guard), an off-topic query (skipped), a thumbs down with reasons,
 and the feedback dashboard. Each run sends ~4 questions to the live models.
+
+With VOYAGE_API_KEY set, research questions are spaced --pace seconds apart (default 21) so a Voyage
+account on the free rate limit (3 requests/minute) reranks every one instead of falling back.
 """
 import argparse
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -26,16 +30,29 @@ def show_top(page, idx, user=False):
     page.wait_for_timeout(300)
 
 
-def ask(page, text, n):
+_last_research = [0.0]
+
+
+def ask(page, text, n, pace=0.0, research=True):
+    if research and pace:
+        wait = _last_research[0] + pace - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last_research[0] = time.time()
     page.fill("#question", text)
     page.keyboard.press("Enter")
     wait_answers(page, n)
+    if research:
+        card = page.locator(".msg.assistant:not(.pending)").nth(n - 1)
+        used = card.locator(".badge", has_text="Voyage rerank").count() > 0
+        print(f"answer {n}: reranker = {'Voyage' if used else 'heuristic (no Voyage badge)'}")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:8000")
     ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "screenshots"))
+    ap.add_argument("--pace", type=float, default=21.0, help="min seconds between research questions (0 = no wait)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -50,7 +67,7 @@ def main():
         page.wait_for_selector("text=MongoDB connected")
         page.screenshot(path=str(out / "01_start.png"))
 
-        ask(page, "How do GLP-1 receptor agonists cause weight loss, and how much weight do people lose in trials?", 1)
+        ask(page, "How do GLP-1 receptor agonists cause weight loss, and how much weight do people lose in trials?", 1, args.pace)
         show_top(page, 0)
         page.screenshot(path=str(out / "02_answer_with_citations.png"))
         trace = page.locator("details.trace").last
@@ -59,11 +76,11 @@ def main():
         page.screenshot(path=str(out / "03_pipeline_trace.png"))
         trace.evaluate("el => el.open = false")
 
-        ask(page, "What happens when people stop taking them?", 2)
+        ask(page, "What happens when people stop taking them?", 2, args.pace)
         show_top(page, 1, user=True)
         page.screenshot(path=str(out / "04_follow_up_with_memory.png"))
 
-        ask(page, "Does the gut microbiome affect response to checkpoint inhibitors?", 3)
+        ask(page, "Does the gut microbiome affect response to checkpoint inhibitors?", 3, args.pace)
         show_top(page, 2, user=True)
         page.screenshot(path=str(out / "05_topic_shift.png"))
         trace = page.locator("details.trace").last
@@ -72,7 +89,7 @@ def main():
         page.screenshot(path=str(out / "05b_topic_shift_trace.png"))
         trace.evaluate("el => el.open = false")
 
-        ask(page, "Can you recommend a good pizza recipe?", 4)
+        ask(page, "Can you recommend a good pizza recipe?", 4, research=False)
         show_top(page, 3, user=True)
         page.screenshot(path=str(out / "06_off_topic_skipped.png"))
 

@@ -80,13 +80,13 @@ Captured from a live run (Claude, Gemini Embedding 2, MongoDB Atlas Vector Searc
 | | |
 |---|---|
 | [01_start.png](screenshots/01_start.png) | Empty chat with suggested questions |
-| [02_answer_with_citations.png](screenshots/02_answer_with_citations.png) | Answer with [n] citations and source cards (title, DOI, page, similarity) |
-| [03_pipeline_trace.png](screenshots/03_pipeline_trace.png) | "How this answer was built": planner, HyDE passage, top 10, top 5, model, tokens |
+| [02_answer_with_citations.png](screenshots/02_answer_with_citations.png) | Answer with [n] citations, "Voyage rerank" badge and source cards (title, DOI, page, similarity, rerank score) |
+| [03_pipeline_trace.png](screenshots/03_pipeline_trace.png) | "How this answer was built": planner, HyDE passage, top 10, Voyage rerank-2.5 top 5, model, tokens |
 | [04_follow_up_with_memory.png](screenshots/04_follow_up_with_memory.png) | Follow-up "What happens when people stop taking them?" resolved from memory |
 | [05_topic_shift.png](screenshots/05_topic_shift.png), [05b](screenshots/05b_topic_shift_trace.png) | New topic: earlier turns left out of the prompt (context-bleeding guard) |
 | [06_off_topic_skipped.png](screenshots/06_off_topic_skipped.png) | Off-topic question answered by the planner only (no retrieval, no answer model) |
 | [07_thumbs_down_feedback.png](screenshots/07_thumbs_down_feedback.png) | Thumbs-down form with reasons and comment |
-| [08_feedback_dashboard.png](screenshots/08_feedback_dashboard.png) | Feedback dashboard |
+| [08_feedback_dashboard.png](screenshots/08_feedback_dashboard.png) | Feedback dashboard (ratings, reasons, model routing incl. reranker calls, tokens) |
 
 [screenshots/offline-test-mode/](screenshots/offline-test-mode/) holds the shots taken by the browser test, where
 answers come from the scripted test model, not Claude.
