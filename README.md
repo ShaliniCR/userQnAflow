@@ -63,7 +63,7 @@ file) and run `python scripts/ingest_pdfs.py path/to/folder`.
 ## Tests
 
 ```bash
-pytest                 # 77 tests, offline: in-memory MongoDB, fake embeddings, scripted Claude
+pytest                 # 89 tests, offline: in-memory MongoDB, fake embeddings, scripted Claude
 pytest -m "not e2e"    # skip the browser test
 ```
 
