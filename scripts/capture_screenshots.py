@@ -7,8 +7,8 @@ It walks the flow in the workflow diagram: a new question, a follow-up (memory +
 a topic change (context-bleeding guard), an off-topic query (skipped), a thumbs down with reasons,
 and the feedback dashboard. Each run sends ~4 questions to the live models.
 
-With VOYAGE_API_KEY set, research questions are spaced --pace seconds apart (default 21) so a Voyage
-account on the free rate limit (3 requests/minute) reranks every one instead of falling back.
+Research questions can be spaced --pace seconds apart (default 0 = no wait). Use --pace 21 with a Voyage
+account on the free rate limit (3 requests/minute) so every answer is reranked instead of falling back.
 """
 import argparse
 import time
@@ -52,7 +52,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:8000")
     ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "screenshots"))
-    ap.add_argument("--pace", type=float, default=21.0, help="min seconds between research questions (0 = no wait)")
+    ap.add_argument("--pace", type=float, default=0.0, help="min seconds between research questions (0 = no wait)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
