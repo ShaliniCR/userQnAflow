@@ -94,11 +94,11 @@ class FakeLLM:
         ql = q.lower()
         if any(w in ql for w in ("recipe", "football", "weather")):
             return {"intent": "off_topic", "is_follow_up": False, "topic_shift": False, "standalone_question": q,
-                    "topic": "", "complexity": "simple",
+                    "topic": "", "hyde_passage": "", "complexity": "simple",
                     "reply": "I only answer research questions about the publication library."}
         if "what did i ask" in ql:
             return {"intent": "conversational", "is_follow_up": True, "topic_shift": False, "standalone_question": q,
-                    "topic": "", "complexity": "simple", "reply": ""}
+                    "topic": "", "hyde_passage": "", "complexity": "simple", "reply": ""}
         topic = detect_topic(q)
         follow = bool(re.search(r"\b(it|they|their|its|them|those)\b", ql)) and active != "none"
         if follow and not topic:
@@ -109,6 +109,7 @@ class FakeLLM:
             standalone = re.sub(r"\b(they|them|it)\b", "GLP-1 receptor agonists" if "glp" in active else active, q)
         return {"intent": "research", "is_follow_up": follow, "topic_shift": shift,
                 "standalone_question": standalone, "topic": topic,
+                "hyde_passage": f"A study of {topic or q} found relevant effects.",
                 "complexity": "complex" if "compare" in ql else "simple", "reply": ""}
 
     def of(self, purpose):

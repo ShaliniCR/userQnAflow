@@ -1,10 +1,11 @@
 """The planner sub-agent that sits between the user's question and retrieval.
 
-One small-model call does three jobs at once, so the cheap model spends tokens once instead of three times:
+One small-model call does four jobs at once, so the cheap model spends tokens once instead of four times:
   1. Relevance gate - is this a research question, small talk, a question about the chat itself, or off-topic?
      Irrelevant queries are answered briefly and skip retrieval and the large model entirely.
   2. Contextualization - rewrite a follow-up ("what about its side effects?") into a standalone question.
   3. Context-bleeding guard - detect a topic shift, so the old topic's memory is not mixed into the new one.
+  4. HyDE - write a short hypothetical abstract that answers the question; its embedding improves recall.
 It also rates complexity, which drives model routing for the answer.
 
 Obvious cases (empty input, a bare "hi"/"thanks") are handled by rules before any model call.
@@ -44,6 +45,9 @@ False when there is no active topic or the question continues it.
 Resolve pronouns and references using the memory ONLY when is_follow_up is true and topic_shift is false. \
 Otherwise repeat the question, fixing only obvious typos. Keep the user's meaning; never add facts.
 - topic: a 2-6 word label for the research topic ("" when intent is not research).
+- hyde_passage: for research questions, 2-4 sentences written like a passage from a scientific paper that would \
+answer the standalone question, using the field's typical terminology. It is used only to find documents, so \
+plausible is enough. "" for other intents.
 - complexity: "simple" by default. Most questions are simple, including how/why questions about one topic, \
 questions with two related parts, and follow-ups. Use "complex" ONLY when the question explicitly asks to \
 compare or reconcile different studies, drugs, or topics, to weigh conflicting evidence, or to synthesise \
@@ -60,11 +64,12 @@ PLANNER_SCHEMA = {
         "topic_shift": {"type": "boolean"},
         "standalone_question": {"type": "string"},
         "topic": {"type": "string"},
+        "hyde_passage": {"type": "string"},
         "complexity": {"type": "string", "enum": ["simple", "complex"]},
         "reply": {"type": "string"},
     },
     "required": [
-        "intent", "is_follow_up", "topic_shift", "standalone_question", "topic", "complexity", "reply",
+        "intent", "is_follow_up", "topic_shift", "standalone_question", "topic", "hyde_passage", "complexity", "reply",
     ],
     "additionalProperties": False,
 }
@@ -83,6 +88,7 @@ class Plan:
     is_follow_up: bool = False
     topic_shift: bool = False
     topic: str = ""
+    hyde_passage: str = ""
     complexity: str = "simple"
     reply: str = ""
     source: str = "llm"  # "rule" when decided without a model call
@@ -154,6 +160,7 @@ def plan_question(question: str, memory: dict) -> Plan:
         is_follow_up=bool(data.get("is_follow_up")) and has_memory,
         topic_shift=bool(data.get("topic_shift")) and has_memory,
         topic=(data.get("topic") or "").strip()[:80],
+        hyde_passage=(data.get("hyde_passage") or "").strip(),
         complexity=data.get("complexity") if data.get("complexity") in ("simple", "complex") else "simple",
         reply=(data.get("reply") or "").strip(),
         source="llm",

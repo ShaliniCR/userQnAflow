@@ -2,9 +2,9 @@
 
   user question
     -> new conversation?  yes: create conversation ID, save question     no: save question, retrieve memory
-    -> planner sub-agent: relevance gate, contextualize, topic shift (context bleeding), complexity
+    -> planner sub-agent: relevance gate, contextualize, topic shift (context bleeding), HyDE, complexity
          (irrelevant query -> short reply, no retrieval, no large model)
-    -> Gemini Embedding 2 (768-d) of the standalone question
+    -> Gemini Embedding 2 (768-d) of question + HyDE passage
     -> MongoDB vector search (cosine) -> top 10 chunks -> rerank -> top 5
     -> Claude (routed by complexity) with conversation context + publication metadata + top 5 chunks
     -> answer with source citations
@@ -95,7 +95,7 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
             intent=plan.intent, source=plan.source, model=plan.model or None,
             standalone_question=plan.standalone_question, is_follow_up=plan.is_follow_up,
             topic_shift=plan.topic_shift, topic=plan.topic, complexity=plan.complexity,
-            usage=plan.usage or None,
+            hyde_passage=plan.hyde_passage or None, usage=plan.usage or None,
         )
         meta = {
             "intent": plan.intent, "standalone_question": plan.standalone_question, "topic": plan.topic,
@@ -123,10 +123,10 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
                            models={"planner": plan.model, "answer": out["model"]}, trace=trace, started=started,
                            active_context=None)
 
-        # 3-5. Embed, vector search top 10, rerank top 5
-        r = retrieve(plan.standalone_question)
+        # 3-5. Embed (HyDE), vector search top 10, rerank top 5
+        r = retrieve(plan.standalone_question, plan.hyde_passage)
         trace.add("embedding", f"Embedded the question with {config.EMBEDDING_MODEL}",
-                  dimensions=r["dimensions"])
+                  dimensions=r["dimensions"], hyde_used=r["hyde_used"])
         trace.add("vector_search", f"Vector search returned the top {len(r['candidates'])} chunks",
                   method=r["search"]["method"], k=config.RETRIEVE_K,
                   results=[_brief(c, "vector_score") for c in r["candidates"]])
@@ -137,6 +137,7 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
                   model=rk.get("model"), tokens=rk.get("tokens"), fallback_reason=rk.get("fallback_reason"),
                   results=[_brief(c, "relevance") for c in r["chunks"]])
 
+        meta["hyde_used"] = r["hyde_used"]
         meta["reranker"] = r["rerank"]["method"]
         reranker_model = r["rerank"].get("model") if r["rerank"]["method"] == "voyage" else None
         if not r["chunks"]:

@@ -11,7 +11,7 @@
 | Retrieve Conversation Memory | `memory.load_memory` | Reads only the last window of messages (`$slice`), plus summary and active context |
 | Contextualize Current Question Using Conversation Memory | [planner.py](../qna/planner.py) | `standalone_question` resolves "they", "it" and similar from memory |
 | Context Bleeding? | planner `topic_shift` + `memory.build_memory_context` | On a topic shift, earlier turns are left out of the prompt and the active context resets |
-| Gemini Embedding 2 converts the question into a 768-dimensional vector | [retrieval.py](../qna/retrieval.py) `query_vector` | Only the user's standalone question is embedded |
+| Gemini Embedding 2 converts the question into a 768-dimensional vector | [retrieval.py](../qna/retrieval.py) `query_vectors` | One batch call embeds question + HyDE passage |
 | MongoDB Vector Search (Cosine Similarity) | `retrieval.vector_search` | Atlas `$vectorSearch` (numCandidates 150, limit 10); in-app cosine fallback |
 | Retrieve Top 10 Chunks | `RETRIEVE_K=10` | |
 | Rerank and Select Top 5 | `retrieval.select_top`, [reranker.py](../qna/reranker.py) | `MIN_SIMILARITY` gate, then Voyage reranker (`rerank-2.5`) when `VOYAGE_API_KEY` is set; heuristic fallback (0.75 × cosine + 0.25 × keyword overlap, MMR) without a key or if Voyage fails |
@@ -25,8 +25,8 @@
 
 | Note | Implementation |
 |---|---|
-| 1. Think about HyDE RAG | Tried and removed. HyDE has the model write a hypothetical answer and searches with it; that passage contained invented figures that were not in the library, and it was visible in the UI. Search now uses only the user's standalone question, with the Voyage reranker for precision. |
-| 2. Another sub-agent in between | The **planner sub-agent** (Haiku 5.5, structured JSON output) sits between the question and retrieval: relevance gate, contextualization, topic-shift detection, complexity rating, all in one cheap call. |
+| 1. Think about HyDE RAG | Planner writes a 2–4 sentence hypothetical abstract; its embedding is averaged with the question's (`HYDE_WEIGHT=0.5`). Rerank scores against the question alone so a drifting HyDE passage can't promote off-topic chunks. `HYDE_ENABLED` switch. |
+| 2. Another sub-agent in between | The **planner sub-agent** (Haiku 5.5, structured JSON output) sits between the question and retrieval: relevance gate, contextualization, topic-shift detection, HyDE, complexity rating, all in one cheap call. |
 | 3. Feedback approach (thumbs down → collect feedback) | 👍/👎 on every answer. 👎 opens a form with reasons (incorrect, not relevant, missing citations, incomplete, too long, ignored earlier conversation, other) and a comment. Stored in `feedback` with the question and answer snapshot; one record per answer. |
 | 4. Show that feedback in the dashboard | **Feedback dashboard** view: satisfaction rate, thumbs-down reasons, recent thumbs-down with question/answer/comment and a link to open the conversation, plus query types, model routing and tokens. |
 | Context window vs effective window memory | The model's context window is large; the **effective window** sent per question is capped at `MEMORY_TOKEN_BUDGET` (1200 tokens): summary + newest turns that fit. Cost per turn stays flat as a conversation grows. |

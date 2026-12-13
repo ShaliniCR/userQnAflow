@@ -2,7 +2,7 @@
 
 A research chatbot that answers questions from a library of scientific publications stored in MongoDB Atlas,
 with citations, conversation memory and user feedback. It implements the **Question Answering Flow** of the
-ResearchOS workflow diagram, plus the review notes attached to it (a sub-agent, thumbs-down feedback
+ResearchOS workflow diagram, plus the review notes attached to it (HyDE, a sub-agent, thumbs-down feedback
 with a dashboard, memory windows, model routing, skipping irrelevant queries, token optimization, and
 context bleeding).
 
@@ -20,9 +20,9 @@ User question ──► New conversation? ──yes──► create conversation
 Planner sub-agent (Haiku): research / about-the-chat / small talk / off-topic?
       │  off-topic or small talk ──► short reply, no retrieval, no large model ──► save
       ▼  research
-Contextualize (standalone question) · detect topic shift · rate complexity
+Contextualize (standalone question) · detect topic shift · write HyDE passage · rate complexity
       ▼
-Gemini Embedding 2 (standalone question, 768-d)
+Gemini Embedding 2 (question + HyDE passage, 768-d)
       ▼
 MongoDB $vectorSearch (cosine) ──► top 10 chunks ──► relevance gate ──► Voyage reranker (or heuristic) ──► top 5
       │  nothing above the relevance threshold ──► "not in the library" (no large model) ──► save
@@ -63,13 +63,13 @@ file) and run `python scripts/ingest_pdfs.py path/to/folder`.
 ## Tests
 
 ```bash
-pytest                 # 88 tests, offline: in-memory MongoDB, fake embeddings, scripted Claude
+pytest                 # 89 tests, offline: in-memory MongoDB, fake embeddings, scripted Claude
 pytest -m "not e2e"    # skip the browser test
 ```
 
 The suite covers every branch of the flow (new conversation, follow-up, topic shift, off-topic and small talk
 skips, chat-about-chat, no evidence, model failure, routing), memory windows and summary snapshots, ingestion
-schema, question-only embedding, Atlas `$vectorSearch` stage and fallback, Voyage reranking and its fallback, heuristic reranking and MMR, citation handling, the API,
+schema, HyDE fusion, Atlas `$vectorSearch` stage and fallback, Voyage reranking and its fallback, heuristic reranking and MMR, citation handling, the API,
 feedback and the dashboard. `tests/test_e2e_ui.py` drives the real UI in Chrome with Playwright.
 
 ## Screenshots
@@ -118,7 +118,7 @@ answers come from the scripted test model, not Claude.
 All settings are environment variables; see [.env.template](.env.template) and [qna/config.py](qna/config.py).
 The ones you are most likely to tune: `MIN_SIMILARITY` (relevance threshold, default 0.65; with
 gemini-embedding-2 the sample library's relevant chunks scored 0.74–0.86 and unrelated questions 0.51–0.59,
-so re-check it on your corpus), `MEMORY_WINDOW_TURNS` (4), `MEMORY_TOKEN_BUDGET` (1200), `MODEL_*` (routing).
+so re-check it on your corpus), `MEMORY_WINDOW_TURNS` (4), `MEMORY_TOKEN_BUDGET` (1200), `MODEL_*` (routing), `HYDE_ENABLED`.
 
 **Reranker.** Set `VOYAGE_API_KEY` (from dashboard.voyageai.com) to rerank the top 10 with Voyage
 (`VOYAGE_RERANK_MODEL`, default `rerank-2.5`). Without a key, or if a Voyage call fails, the built-in heuristic
