@@ -1,4 +1,4 @@
-"""Ingestion schema, embedding (HyDE), vector search top 10, rerank top 5."""
+"""Ingestion schema, question embedding, vector search top 10, rerank top 5."""
 import numpy as np
 
 from qna import db, retrieval
@@ -47,20 +47,10 @@ def test_reingesting_replaces_chunks(library):
     assert db.publications().count_documents({}) == before
 
 
-def test_hyde_fuses_question_and_passage_in_one_embedding_call(embed_spy):
-    qvec, svec, used = retrieval.query_vectors("How does sleep help memory?", "Slow-wave sleep consolidates memory.")
-    assert used is True
-    assert len(embed_spy.calls) == 1 and len(embed_spy.calls[0][0]) == 2
-    assert embed_spy.calls[0][1] == "RETRIEVAL_QUERY"
-    assert qvec != svec
-    assert abs(np.linalg.norm(svec) - 1.0) < 1e-5
-
-
-def test_hyde_can_be_disabled(embed_spy, monkeypatch):
-    monkeypatch.setattr(config, "HYDE_ENABLED", False)
-    qvec, svec, used = retrieval.query_vectors("q about sleep", "passage")
-    assert used is False and qvec == svec
-    assert len(embed_spy.calls[0][0]) == 1
+def test_search_embeds_only_the_question(embed_spy):
+    qvec = retrieval.query_vector("How does sleep help memory?")
+    assert embed_spy.calls == [(["How does sleep help memory?"], "RETRIEVAL_QUERY")]
+    assert abs(np.linalg.norm(qvec) - 1.0) < 1e-5
 
 
 def test_vector_search_returns_top_10_by_similarity(library):

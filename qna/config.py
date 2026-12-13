@@ -65,8 +65,6 @@ class Config:
         self.VOYAGE_API_KEY = os.getenv("VOYAGE_API_KEY", "")
         self.VOYAGE_RERANK_MODEL = os.getenv("VOYAGE_RERANK_MODEL", "rerank-2.5")
         self.VOYAGE_BASE_URL = os.getenv("VOYAGE_BASE_URL", "")
-        self.HYDE_ENABLED = _bool("HYDE_ENABLED", True)
-        self.HYDE_WEIGHT = _float("HYDE_WEIGHT", 0.5)
 
         # Memory: the last MEMORY_WINDOW_TURNS question/answer pairs are kept word for word (short-term),
         # older turns are folded into a rolling summary snapshot (long-term).

@@ -1,4 +1,4 @@
-"""Planner sub-agent: relevance gate, contextualization, topic shift, HyDE, routing input."""
+"""Planner sub-agent: relevance gate, contextualization, topic shift, routing input."""
 import pytest
 
 from qna.config import config
@@ -32,13 +32,13 @@ def test_planner_uses_fast_model_with_structured_output(fake_llm):
     assert call["schema"] == PLANNER_SCHEMA
     assert call["effort"] == "low"
     assert plan.intent == "research" and plan.needs_retrieval
-    assert plan.hyde_passage
+    assert "hyde_passage" not in PLANNER_SCHEMA["properties"]  # no invented passage is generated
 
 
 def test_follow_up_and_topic_shift_ignored_without_memory(fake_llm):
     fake_llm.planner_override = {
         "intent": "research", "is_follow_up": True, "topic_shift": True, "standalone_question": "Q",
-        "topic": "t", "hyde_passage": "h", "complexity": "simple", "reply": "",
+        "topic": "t", "complexity": "simple", "reply": "",
     }
     plan = plan_question("what about it?", {"recent_turns": [], "summary": ""})
     assert plan.is_follow_up is False and plan.topic_shift is False
@@ -61,7 +61,7 @@ def test_planner_refusal_becomes_off_topic(monkeypatch, fake_llm):
 def test_empty_standalone_question_falls_back_to_original(fake_llm):
     fake_llm.planner_override = {
         "intent": "research", "is_follow_up": False, "topic_shift": False, "standalone_question": "  ",
-        "topic": "sleep", "hyde_passage": "", "complexity": "unknown", "reply": "",
+        "topic": "sleep", "complexity": "unknown", "reply": "",
     }
     plan = plan_question("Does REM sleep matter?", {})
     assert plan.standalone_question == "Does REM sleep matter?"

@@ -1,9 +1,7 @@
 """Retrieval: Gemini embedding -> MongoDB vector search (top 10) -> rerank (top 5).
 
-HyDE: the question and the planner's hypothetical abstract are embedded in one batch call and their
-vectors averaged. A passage written like an answer sits closer to real answering passages than a short
-question does, which improves recall. Reranking then scores candidates against the *question* vector
-alone, so a hypothetical passage that drifted from the question cannot push off-topic chunks to the top.
+Only the user's (standalone) question is embedded. No model-written text is used for search, so nothing
+invented can steer which publications are retrieved.
 
 Relevance gate: chunks whose cosine similarity to the question is below MIN_SIMILARITY are dropped, so an
 out-of-library question gets "not found" rather than a forced answer.
@@ -23,7 +21,7 @@ import numpy as np
 
 from . import db, reranker
 from .config import config
-from .embeddings import embed, normalize
+from .embeddings import embed
 
 logger = logging.getLogger(__name__)
 
@@ -35,17 +33,9 @@ _STOP = set(
 )
 
 
-def query_vectors(question: str, hyde_passage: str = "") -> Tuple[List[float], List[float], bool]:
-    """Return (question vector, search vector, hyde_used). One embedding API call either way."""
-    use_hyde = config.HYDE_ENABLED and bool(hyde_passage.strip())
-    texts = [question, hyde_passage] if use_hyde else [question]
-    vecs = embed(texts, "RETRIEVAL_QUERY")
-    qvec = vecs[0]
-    if not use_hyde:
-        return qvec, qvec, False
-    w = min(max(config.HYDE_WEIGHT, 0.0), 1.0)
-    fused = normalize((1 - w) * np.asarray(qvec) + w * np.asarray(vecs[1]))
-    return qvec, fused, True
+def query_vector(question: str) -> List[float]:
+    """Embed the question for search (one embedding API call)."""
+    return embed([question], "RETRIEVAL_QUERY")[0]
 
 
 def _clean(doc: dict) -> dict:
@@ -169,16 +159,15 @@ def select_top(candidates: List[dict], qvec: List[float], question: str, k: Opti
     return _strip_vectors(_mmr_select(pool, k, 0.75)), {"method": "heuristic"}
 
 
-def retrieve(standalone_question: str, hyde_passage: str = "") -> dict:
-    qvec, svec, hyde_used = query_vectors(standalone_question, hyde_passage)
-    candidates, info = vector_search(svec)
+def retrieve(standalone_question: str) -> dict:
+    qvec = query_vector(standalone_question)
+    candidates, info = vector_search(qvec)
     top, rerank_info = select_top(candidates, qvec, standalone_question)
     for c in candidates:
         c.pop("embedding", None)
     return {
         "candidates": candidates,
         "chunks": top,
-        "hyde_used": hyde_used,
         "search": info,
         "rerank": rerank_info,
         "dimensions": len(qvec),

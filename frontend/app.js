@@ -144,41 +144,13 @@
   function addTyping() {
     const div = document.createElement("div");
     div.className = "msg assistant pending";
-    div.innerHTML = `<div class="card"><span class="typing" id="typingText"><span class="dotty"></span><span class="dotty"></span><span class="dotty"></span>&nbsp;Planning the search…</span></div>`;
+    div.innerHTML = `<div class="card"><span class="typing" id="typingText"><span class="dotty"></span><span class="dotty"></span><span class="dotty"></span>&nbsp;Understanding the question…</span></div>`;
     els.messages.appendChild(div);
-    const labels = ["Planning the search…", "Embedding the question…", "Searching publications…", "Reranking the top chunks…", "Writing the answer…"];
+    const labels = ["Understanding the question…", "Searching publications…", "Writing the answer…"];
     let i = 0;
     const timer = setInterval(() => { i = Math.min(i + 1, labels.length - 1); const t = $("#typingText", div); if (t) t.lastChild.textContent = " " + labels[i]; }, 1600);
     div._stop = () => clearInterval(timer);
     return div;
-  }
-
-  const STEP_DETAIL = {
-    conversation: (d) => `Conversation ID <code>${esc(d.conversation_id)}</code>`,
-    memory: (d) => `${d.recent_turns} recent turn(s)${d.has_summary ? " + summary snapshot" : ""}${d.active_topic ? ` · topic: ${esc(d.active_topic)}` : ""}`,
-    planner: (d) => [
-      `Intent <code>${esc(d.intent)}</code> (${d.source === "rule" ? "rule, no model call" : esc(d.model || "")})`,
-      d.intent === "research" ? `Complexity <code>${esc(d.complexity)}</code>${d.is_follow_up ? " · follow-up" : ""}${d.topic_shift ? " · <strong>topic shift</strong>" : ""}` : "",
-      d.standalone_question ? `Standalone question: “${esc(d.standalone_question)}”` : "",
-      d.hyde_passage ? `HyDE passage: “${esc(d.hyde_passage)}”` : "",
-    ].filter(Boolean).join("<br>"),
-    context: (d) => `${d.tokens} of ${d.budget} memory tokens · ${d.turns_included}/${d.turns_available} recent turns${d.summary_used ? " + summary" : ""}`,
-    embedding: (d) => `${d.dimensions}-dimensional vector${d.hyde_used ? " (question + HyDE passage)" : ""}`,
-    vector_search: (d) => `${d.method === "atlas_vector_search" ? "Atlas $vectorSearch" : "In-app cosine"} · ` + (d.results || []).map((r) => `${esc(r.title.split(":")[0])} p.${r.page} (${r.score.toFixed(2)})`).slice(0, 10).join(", "),
-    rerank: (d) => `${d.method === "voyage" ? `Voyage ${esc(d.model)}${d.tokens ? ` (${fmt(d.tokens)} tokens)` : ""} · relevance scores` : d.fallback_reason ? `Heuristic (Voyage unavailable: ${esc(d.fallback_reason)})` : "Heuristic: similarity + keywords + MMR"} · gate: similarity ≥ ${d.min_similarity} · ` + ((d.results || []).map((r) => `${esc(r.title.split(":")[0])} p.${r.page} (${r.score.toFixed(2)})`).join(", ") || "none passed"),
-    answer: (d) => `${esc(d.model)}${d.routed_for ? ` (routed: ${esc(d.routed_for)})` : ""} · ${fmt(d.usage?.input_tokens)} in / ${fmt(d.usage?.output_tokens)} out tokens${d.cited ? ` · cited [${d.cited.join(", ")}]` : ""}`,
-    skip: (d) => (d.intent ? `Intent <code>${esc(d.intent)}</code>` : ""),
-    error: (d) => esc(d.message || ""),
-  };
-
-  function traceHtml(steps) {
-    if (!steps || !steps.length) return "";
-    const total = steps[steps.length - 1].ms;
-    return `<details class="trace"><summary>How this answer was built · ${steps.length} steps · ${(total / 1000).toFixed(1)} s</summary><ol class="steps">` +
-      steps.map((s) => {
-        const d = STEP_DETAIL[s.step] ? STEP_DETAIL[s.step](s.detail || {}) : "";
-        return `<li><span class="${s.status === "error" ? "err" : "ok"}">${s.status === "error" ? "!" : "✓"}</span><div>${esc(s.label)}${d ? `<div class="d">${d}</div>` : ""}</div><span class="ms">${s.ms} ms</span></li>`;
-      }).join("") + "</ol></details>";
   }
 
   function sourcesHtml(sources) {
@@ -198,34 +170,18 @@
       s.doi ? `DOI <a href="https://doi.org/${encodeURI(s.doi)}" target="_blank" rel="noopener">${esc(s.doi)}</a>` : "",
       s.pmid ? `PMID <a href="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(s.pmid)}/" target="_blank" rel="noopener">${esc(s.pmid)}</a>` : "",
       s.page != null ? `page ${esc(s.page)}` : "", `similarity ${Number(s.similarity).toFixed(2)}`,
-      s.rerank_score != null ? `rerank ${Number(s.rerank_score).toFixed(2)}` : "",
     ].filter(Boolean).join(" · ");
     return `<div class="source ${s.cited ? "" : "uncited"}" data-source="${s.n}"><span class="n">${s.n}</span><div><div class="t">${esc(s.title)}</div><div class="m">${meta}</div><div class="s">${esc(s.snippet)}</div></div></div>`;
   }
 
-  function badgesHtml(meta) {
-    if (!meta) return "";
-    const b = [];
-    if (meta.intent && meta.intent !== "research") b.push(`<span class="badge">${esc(meta.intent.replace("_", " "))}</span>`);
-    if (meta.is_follow_up) b.push(`<span class="badge accent">follow-up</span>`);
-    if (meta.topic_shift) b.push(`<span class="badge accent">new topic</span>`);
-    if (meta.hyde_used) b.push(`<span class="badge">HyDE</span>`);
-    if (meta.reranker === "voyage") b.push(`<span class="badge">Voyage rerank</span>`);
-    if (meta.models?.answer) b.push(`<span class="badge">${esc(meta.models.answer)}</span>`);
-    const u = meta.usage || {};
-    if (u.input_tokens || u.output_tokens) b.push(`<span class="badge">${fmt(u.input_tokens)} in · ${fmt(u.output_tokens)} out tokens</span>`);
-    if (meta.latency_ms != null) b.push(`<span class="badge">${(meta.latency_ms / 1000).toFixed(1)} s</span>`);
-    return b.length ? `<div class="badges">${b.join("")}</div>` : "";
-  }
-
-  function addAssistant(msg, trace) {
+  function addAssistant(msg) {
     const meta = msg.meta || {};
     const div = document.createElement("div");
     div.className = "msg assistant";
     div.dataset.messageId = msg.id;
     const n = (msg.sources || []).length;
     const body = meta.error ? `<div class="notice">${esc(msg.content)}</div>` : `<div class="answer">${renderMarkdown(msg.content, n)}</div>`;
-    div.innerHTML = `<div class="card">${body}${sourcesHtml(msg.sources)}${badgesHtml(meta)}${traceHtml(trace || meta.trace)}` +
+    div.innerHTML = `<div class="card">${body}${sourcesHtml(msg.sources)}` +
       (meta.error ? "" : `<div class="actions"><button type="button" class="icon-btn" data-rate="up" aria-label="Helpful">👍 Helpful</button><button type="button" class="icon-btn" data-rate="down" aria-label="Not helpful">👎 Not helpful</button><span class="fb-thanks"></span></div><div class="fb-slot"></div>`) + `</div>`;
     div.addEventListener("click", (e) => {
       const cite = e.target.closest(".cite");
@@ -294,7 +250,7 @@
       typing._stop(); typing.remove();
       const wasNew = !state.conversationId;
       state.conversationId = res.conversation_id;
-      addAssistant(res.message, res.trace);
+      addAssistant(res.message);
       if (wasNew) { els.title.textContent = question.length > 70 ? question.slice(0, 67) + "…" : question; els.subtitle.textContent = "Ask a follow-up question, or start a new conversation."; }
       refreshMemory();
       setTimeout(refreshMemory, 4000); // the summary snapshot updates in the background

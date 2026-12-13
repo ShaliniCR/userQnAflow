@@ -42,10 +42,6 @@ def ask(page, text, n, pace=0.0, research=True):
     page.fill("#question", text)
     page.keyboard.press("Enter")
     wait_answers(page, n)
-    if research:
-        card = page.locator(".msg.assistant:not(.pending)").nth(n - 1)
-        used = card.locator(".badge", has_text="Voyage rerank").count() > 0
-        print(f"answer {n}: reranker = {'Voyage' if used else 'heuristic (no Voyage badge)'}")
 
 
 def main():
@@ -70,11 +66,6 @@ def main():
         ask(page, "How do GLP-1 receptor agonists cause weight loss, and how much weight do people lose in trials?", 1, args.pace)
         show_top(page, 0)
         page.screenshot(path=str(out / "02_answer_with_citations.png"))
-        trace = page.locator("details.trace").last
-        trace.evaluate("el => el.open = true")
-        trace.evaluate("el => el.scrollIntoView({block: 'start'})")
-        page.screenshot(path=str(out / "03_pipeline_trace.png"))
-        trace.evaluate("el => el.open = false")
 
         ask(page, "What happens when people stop taking them?", 2, args.pace)
         show_top(page, 1, user=True)
@@ -83,11 +74,6 @@ def main():
         ask(page, "Does the gut microbiome affect response to checkpoint inhibitors?", 3, args.pace)
         show_top(page, 2, user=True)
         page.screenshot(path=str(out / "05_topic_shift.png"))
-        trace = page.locator("details.trace").last
-        trace.evaluate("el => el.open = true")
-        trace.evaluate("el => el.scrollIntoView({block: 'start'})")
-        page.screenshot(path=str(out / "05b_topic_shift_trace.png"))
-        trace.evaluate("el => el.open = false")
 
         ask(page, "Can you recommend a good pizza recipe?", 4, research=False)
         show_top(page, 3, user=True)

@@ -69,15 +69,16 @@ def test_chat_flow_in_browser(server, page):
     assert page.locator(".msg.assistant .source").count() >= 1
     assert page.locator(".msg.assistant .cite").count() == 2
     page.locator(".cite").first.click()
-    page.locator("details.trace summary").first.click()
-    assert "Vector search returned the top 10 chunks" in page.inner_text("details.trace")
+    # No pipeline internals in the chat: no tag row, no "how this answer was built" panel
+    assert page.locator(".badge").count() == 0
+    assert page.locator("details.trace").count() == 0
+    assert "HyDE" not in page.inner_text("#messages")
     page.screenshot(path=str(SHOTS / "1_answer.png"))
 
     # Follow-up uses memory
     page.fill("#question", "What side effects do they have?")
     page.keyboard.press("Enter")
     page.wait_for_function("document.querySelectorAll('.msg.assistant:not(.pending) .answer').length === 2")
-    assert page.locator(".badge", has_text="follow-up").count() == 1
     assert page.inner_text("#memTopic") == "glp-1"
 
     # Thumbs down with reasons
@@ -93,7 +94,7 @@ def test_chat_flow_in_browser(server, page):
     page.fill("#question", "Give me a pasta recipe")
     page.click("#sendBtn")
     page.wait_for_function("document.querySelectorAll('.msg.assistant:not(.pending)').length === 3")
-    assert page.locator(".badge", has_text="off topic").count() == 1
+    assert "only answer research questions" in page.locator(".msg.assistant .answer").last.inner_text()
 
     # Dashboard shows the feedback
     page.click("[data-view=dashboard]")
@@ -105,9 +106,9 @@ def test_chat_flow_in_browser(server, page):
     assert page.locator("#reasons-table").is_visible()
     page.screenshot(path=str(SHOTS / "3_dashboard.png"), full_page=True)
 
-    # Reopen the conversation from the dashboard: history and trace are restored
+    # Reopen the conversation from the dashboard: history and feedback are restored
     page.click("[data-open]")
     page.wait_for_function("document.querySelectorAll('.msg.assistant:not(.pending)').length === 3")
-    assert page.locator("details.trace").count() == 3
+    assert page.locator("details.trace").count() == 0
     assert page.locator(".icon-btn.on-down").count() == 1
     assert errors == []

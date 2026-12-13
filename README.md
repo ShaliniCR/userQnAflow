@@ -2,7 +2,7 @@
 
 A research chatbot that answers questions from a library of scientific publications stored in MongoDB Atlas,
 with citations, conversation memory and user feedback. It implements the **Question Answering Flow** of the
-ResearchOS workflow diagram, plus the review notes attached to it (HyDE, a sub-agent, thumbs-down feedback
+ResearchOS workflow diagram, plus the review notes attached to it (a sub-agent, thumbs-down feedback
 with a dashboard, memory windows, model routing, skipping irrelevant queries, token optimization, and
 context bleeding).
 
@@ -20,9 +20,9 @@ User question ──► New conversation? ──yes──► create conversation
 Planner sub-agent (Haiku): research / about-the-chat / small talk / off-topic?
       │  off-topic or small talk ──► short reply, no retrieval, no large model ──► save
       ▼  research
-Contextualize (standalone question) · detect topic shift · write HyDE passage · rate complexity
+Contextualize (standalone question) · detect topic shift · rate complexity
       ▼
-Gemini Embedding 2 (question + HyDE passage, 768-d)
+Gemini Embedding 2 (standalone question, 768-d)
       ▼
 MongoDB $vectorSearch (cosine) ──► top 10 chunks ──► relevance gate ──► Voyage reranker (or heuristic) ──► top 5
       │  nothing above the relevance threshold ──► "not in the library" (no large model) ──► save
@@ -63,13 +63,13 @@ file) and run `python scripts/ingest_pdfs.py path/to/folder`.
 ## Tests
 
 ```bash
-pytest                 # 89 tests, offline: in-memory MongoDB, fake embeddings, scripted Claude
+pytest                 # 88 tests, offline: in-memory MongoDB, fake embeddings, scripted Claude
 pytest -m "not e2e"    # skip the browser test
 ```
 
 The suite covers every branch of the flow (new conversation, follow-up, topic shift, off-topic and small talk
 skips, chat-about-chat, no evidence, model failure, routing), memory windows and summary snapshots, ingestion
-schema, HyDE fusion, Atlas `$vectorSearch` stage and fallback, Voyage reranking and its fallback, heuristic reranking and MMR, citation handling, the API,
+schema, question-only embedding, Atlas `$vectorSearch` stage and fallback, Voyage reranking and its fallback, heuristic reranking and MMR, citation handling, the API,
 feedback and the dashboard. `tests/test_e2e_ui.py` drives the real UI in Chrome with Playwright.
 
 ## Screenshots
@@ -80,10 +80,9 @@ Captured from a live run (Claude, Gemini Embedding 2, MongoDB Atlas Vector Searc
 | | |
 |---|---|
 | [01_start.png](screenshots/01_start.png) | Empty chat with suggested questions |
-| [02_answer_with_citations.png](screenshots/02_answer_with_citations.png) | Answer with [n] citations, "Voyage rerank" badge and source cards (title, DOI, page, similarity, rerank score) |
-| [03_pipeline_trace.png](screenshots/03_pipeline_trace.png) | "How this answer was built": planner, HyDE passage, top 10, Voyage rerank-2.5 top 5, model, tokens |
+| [02_answer_with_citations.png](screenshots/02_answer_with_citations.png) | Answer with [n] citations and source cards (title, DOI, page, similarity) |
 | [04_follow_up_with_memory.png](screenshots/04_follow_up_with_memory.png) | Follow-up "What happens when people stop taking them?" resolved from memory |
-| [05_topic_shift.png](screenshots/05_topic_shift.png), [05b](screenshots/05b_topic_shift_trace.png) | New topic: earlier turns left out of the prompt (context-bleeding guard) |
+| [05_topic_shift.png](screenshots/05_topic_shift.png) | New topic: earlier turns left out of the prompt (context-bleeding guard) |
 | [06_off_topic_skipped.png](screenshots/06_off_topic_skipped.png) | Off-topic question answered by the planner only (no retrieval, no answer model) |
 | [07_thumbs_down_feedback.png](screenshots/07_thumbs_down_feedback.png) | Thumbs-down form with reasons and comment |
 | [08_feedback_dashboard.png](screenshots/08_feedback_dashboard.png) | Feedback dashboard (ratings, reasons, model routing incl. reranker calls, tokens) |
@@ -119,7 +118,7 @@ answers come from the scripted test model, not Claude.
 All settings are environment variables; see [.env.template](.env.template) and [qna/config.py](qna/config.py).
 The ones you are most likely to tune: `MIN_SIMILARITY` (relevance threshold, default 0.65; with
 gemini-embedding-2 the sample library's relevant chunks scored 0.74–0.86 and unrelated questions 0.51–0.59,
-so re-check it on your corpus), `MEMORY_WINDOW_TURNS` (4), `MEMORY_TOKEN_BUDGET` (1200), `MODEL_*` (routing), `HYDE_ENABLED`.
+so re-check it on your corpus), `MEMORY_WINDOW_TURNS` (4), `MEMORY_TOKEN_BUDGET` (1200), `MODEL_*` (routing).
 
 **Reranker.** Set `VOYAGE_API_KEY` (from dashboard.voyageai.com) to rerank the top 10 with Voyage
 (`VOYAGE_RERANK_MODEL`, default `rerank-2.5`). Without a key, or if a Voyage call fails, the built-in heuristic
