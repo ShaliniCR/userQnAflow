@@ -1,4 +1,4 @@
-"""Voyage AI reranker (cross-encoder) for the top-10 -> top-5 step.
+"""Voyage AI reranker (cross-encoder) for the top-30 -> top-5 (or 8) step.
 
 Enabled when RERANKER=voyage, or RERANKER=auto (the default) and VOYAGE_API_KEY is set.
 retrieval.select_top falls back to the heuristic reranker if this raises.

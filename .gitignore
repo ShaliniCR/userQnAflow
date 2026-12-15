@@ -24,3 +24,7 @@ Thumbs.db
 # Test artifacts (committed screenshots live in screenshots/)
 test-results/
 screenshots/_e2e/
+.parse_cache/
+
+# Journal PDFs: not redistributed in git. Put <PMID>.pdf files here and run scripts/build_manifest.py.
+sample_pdfs/*.pdf

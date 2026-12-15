@@ -1,4 +1,4 @@
-"""Generate the three DRAFT review manuscripts in sample_pdfs/ used to demo and test the Q&A flow.
+"""Generate the three DRAFT review manuscripts in tests/fixtures/pdfs/ used to test the Q&A flow.
 
 They are clearly marked drafts written for this demo (not peer reviewed). DOIs use 10.5555, the
 prefix reserved for test and example DOIs, so they never collide with real publications.
@@ -14,7 +14,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-OUT = Path(__file__).resolve().parent.parent / "sample_pdfs"
+OUT = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "pdfs"
 
 COMMON = {"pmid": "", "authors": "ResearchOS Demo Team", "journal": "Draft manuscript (not peer reviewed)",
           "year": 2026, "status": "draft"}

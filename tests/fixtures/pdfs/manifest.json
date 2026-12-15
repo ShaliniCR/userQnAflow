@@ -1,0 +1,32 @@
+[
+  {
+    "pmid": "",
+    "authors": "ResearchOS Demo Team",
+    "journal": "Draft manuscript (not peer reviewed)",
+    "year": 2026,
+    "status": "draft",
+    "file": "draft_glp1_obesity_review.pdf",
+    "title": "GLP-1 Receptor Agonists for Obesity: Mechanisms, Efficacy and Safety",
+    "doi": "10.5555/researchos.draft.001"
+  },
+  {
+    "pmid": "",
+    "authors": "ResearchOS Demo Team",
+    "journal": "Draft manuscript (not peer reviewed)",
+    "year": 2026,
+    "status": "draft",
+    "file": "draft_microbiome_immunotherapy_review.pdf",
+    "title": "The Gut Microbiome as a Modulator of Immune Checkpoint Inhibitor Response",
+    "doi": "10.5555/researchos.draft.002"
+  },
+  {
+    "pmid": "",
+    "authors": "ResearchOS Demo Team",
+    "journal": "Draft manuscript (not peer reviewed)",
+    "year": 2026,
+    "status": "draft",
+    "file": "draft_sleep_memory_review.pdf",
+    "title": "Sleep and Memory Consolidation: Mechanisms and Effects of Sleep Loss",
+    "doi": "10.5555/researchos.draft.003"
+  }
+]

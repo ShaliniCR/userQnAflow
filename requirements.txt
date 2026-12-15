@@ -15,5 +15,7 @@ voyageai>=0.3
 pymongo>=4.8
 numpy>=1.26
 
-# PDF text extraction (sample ingestion)
+# PDF ingestion: text layer (pypdf), page rendering + text layer for hybrid parsing (pypdfium2, Pillow)
 pypdf>=4.0
+pypdfium2>=4.30
+pillow>=10.0

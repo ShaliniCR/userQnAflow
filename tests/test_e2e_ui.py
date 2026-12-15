@@ -63,8 +63,10 @@ def test_chat_flow_in_browser(server, page):
     page.goto(server)
     page.wait_for_selector("text=MongoDB connected")
 
-    # Ask via a suggestion chip
-    page.click("text=How do GLP-1 receptor agonists cause weight loss?")
+    # Suggestion chips are shown; ask the first question by typing it
+    assert page.locator(".suggestions .chip").count() == 3
+    page.fill("#question", "How do GLP-1 receptor agonists cause weight loss?")
+    page.keyboard.press("Enter")
     page.wait_for_selector(".msg.assistant .answer")
     assert page.locator(".msg.assistant .source").count() >= 1
     assert page.locator(".msg.assistant .cite").count() == 2

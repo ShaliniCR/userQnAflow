@@ -6,7 +6,7 @@
          (irrelevant query -> short reply, no retrieval, no large model)
     -> Gemini Embedding 2 (768-d) of question + HyDE passage
     -> MongoDB vector search (cosine) -> top 10 chunks -> rerank -> top 5
-    -> Claude (routed by complexity) with conversation context + publication metadata + top 5 chunks
+    -> answer model (Gemini by default; routed by complexity) with conversation context + publication metadata + top 5 chunks
     -> answer with source citations
     -> save answer with conversation ID; summary snapshot refreshed in the background
   follow-up question -> same flow with the stored memory
@@ -100,6 +100,7 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
         meta = {
             "intent": plan.intent, "standalone_question": plan.standalone_question, "topic": plan.topic,
             "is_follow_up": plan.is_follow_up, "topic_shift": plan.topic_shift, "complexity": plan.complexity,
+            "scope": plan.scope,
         }
 
         if plan.intent in ("smalltalk", "off_topic"):
@@ -123,8 +124,9 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
                            models={"planner": plan.model, "answer": out["model"]}, trace=trace, started=started,
                            active_context=None)
 
-        # 3-5. Embed (HyDE), vector search top 10, rerank top 5
-        r = retrieve(plan.standalone_question, plan.hyde_passage)
+        # 3-5. Embed (HyDE), vector search top 30, rerank top 5 (8 for broad questions, spread across papers)
+        broad = plan.scope == "broad"
+        r = retrieve(plan.standalone_question, plan.hyde_passage, broad=broad)
         trace.add("embedding", f"Embedded the question with {config.EMBEDDING_MODEL}",
                   dimensions=r["dimensions"], hyde_used=r["hyde_used"])
         trace.add("vector_search", f"Vector search returned the top {len(r['candidates'])} chunks",
@@ -133,7 +135,8 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
         rk = r["rerank"]
         rk_label = {"voyage": f"Voyage {rk.get('model')}", "heuristic": "heuristic"}.get(rk["method"], rk["method"])
         trace.add("rerank", f"Reranked ({rk_label}) and kept the top {len(r['chunks'])}",
-                  k=config.RERANK_K, min_similarity=config.MIN_SIMILARITY, method=rk["method"],
+                  k=config.RERANK_K_BROAD if broad else config.RERANK_K, scope=plan.scope,
+                  per_paper=rk.get("per_paper"), min_similarity=config.MIN_SIMILARITY, method=rk["method"],
                   model=rk.get("model"), tokens=rk.get("tokens"), fallback_reason=rk.get("fallback_reason"),
                   results=[_brief(c, "relevance") for c in r["chunks"]])
 
@@ -146,9 +149,10 @@ def answer_question(question: str, conversation_id: Optional[str] = None) -> dic
                            usage=plan.usage, models={"planner": plan.model}, trace=trace, started=started,
                            active_context=None)  # nothing found: keep the previous topic for follow-ups
 
-        # 6-7. Claude answer with context, metadata and top 5 chunks
-        out = generate_answer(question, plan.standalone_question, r["chunks"], ctx["text"], plan.complexity)
-        trace.add("answer", "Claude generated the scientific answer", model=out["model"],
+        # 6-7. Answer with context, metadata and top 5 chunks
+        out = generate_answer(question, plan.standalone_question, r["chunks"], ctx["text"], plan.complexity,
+                              scope=plan.scope)
+        trace.add("answer", "Generated the scientific answer", model=out["model"],
                   routed_for=plan.complexity, usage=out["usage"], stop_reason=out["stop_reason"],
                   cited=[s["n"] for s in out["sources"] if s["cited"]])
         cited_sources = [s for s in out["sources"] if s["cited"]]

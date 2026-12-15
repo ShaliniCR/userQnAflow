@@ -17,7 +17,7 @@ from qna.ingest import ingest_folder
 from qna.llm import LLMResult
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLE_PDFS = ROOT / "sample_pdfs"
+SAMPLE_PDFS = ROOT / "tests" / "fixtures" / "pdfs"  # small draft PDFs, independent of the real library
 
 
 def fake_embed(texts, task_type="RETRIEVAL_QUERY"):
@@ -110,7 +110,8 @@ class FakeLLM:
         return {"intent": "research", "is_follow_up": follow, "topic_shift": shift,
                 "standalone_question": standalone, "topic": topic,
                 "hyde_passage": f"A study of {topic or q} found relevant effects.",
-                "complexity": "complex" if "compare" in ql else "simple", "reply": ""}
+                "complexity": "complex" if "compare" in ql else "simple",
+                "scope": "broad" if ql.startswith("what are") else "focused", "reply": ""}
 
     def of(self, purpose):
         return [c for c in self.calls if c["purpose"] == purpose]
@@ -121,6 +122,18 @@ def no_real_reranker(monkeypatch):
     """Never call the real Voyage API from tests, even if VOYAGE_API_KEY is in .env."""
     monkeypatch.setattr(config, "RERANKER", "heuristic")
     monkeypatch.setattr("qna.reranker._client", None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_page_parser(monkeypatch, tmp_path):
+    """Tests ingest with the simple chunker unless they pass a fake parser; never call Gemini vision."""
+    monkeypatch.setattr(config, "INGEST_STRATEGY", "simple")
+    monkeypatch.setattr(config, "PARSE_CACHE_DIR", str(tmp_path / "parse_cache"))
+
+    def _blocked(*a, **k):
+        raise AssertionError("tests must not call the real page parser")
+
+    monkeypatch.setattr("qna.page_parser.gemini_parse", _blocked)
 
 
 @pytest.fixture

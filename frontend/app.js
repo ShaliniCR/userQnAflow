@@ -169,7 +169,10 @@
       s.journal ? esc(s.journal) : "", s.year ? esc(s.year) : "",
       s.doi ? `DOI <a href="https://doi.org/${encodeURI(s.doi)}" target="_blank" rel="noopener">${esc(s.doi)}</a>` : "",
       s.pmid ? `PMID <a href="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(s.pmid)}/" target="_blank" rel="noopener">${esc(s.pmid)}</a>` : "",
-      s.page != null ? `page ${esc(s.page)}` : "", `similarity ${Number(s.similarity).toFixed(2)}`,
+      s.page != null ? `page ${esc(s.page)}` : "",
+      s.chunk_type && s.chunk_type !== "text" ? esc(s.chunk_type[0].toUpperCase() + s.chunk_type.slice(1)) : "",
+      s.section ? esc(s.section) : "",
+      `similarity ${Number(s.similarity).toFixed(2)}`,
     ].filter(Boolean).join(" · ");
     return `<div class="source ${s.cited ? "" : "uncited"}" data-source="${s.n}"><span class="n">${s.n}</span><div><div class="t">${esc(s.title)}</div><div class="m">${meta}</div><div class="s">${esc(s.snippet)}</div></div></div>`;
   }

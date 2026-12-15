@@ -6,7 +6,8 @@ One small-model call does four jobs at once, so the cheap model spends tokens on
   2. Contextualization - rewrite a follow-up ("what about its side effects?") into a standalone question.
   3. Context-bleeding guard - detect a topic shift, so the old topic's memory is not mixed into the new one.
   4. HyDE - write a short hypothetical abstract that answers the question; its embedding improves recall.
-It also rates complexity, which drives model routing for the answer.
+It also rates complexity, which drives model routing for the answer, and scope: a broad question (a list or
+overview) gets more source chunks, spread across more papers.
 
 Obvious cases (empty input, a bare "hi"/"thanks") are handled by rules before any model call.
 """
@@ -53,6 +54,11 @@ questions with two related parts, and follow-ups. Use "complex" ONLY when the qu
 compare or reconcile different studies, drugs, or topics, to weigh conflicting evidence, or to synthesise \
 across several distinct research areas. A more capable, more expensive model answers "complex" questions, \
 so do not over-use it.
+- scope: "broad" when a complete answer needs many distinct items from across the literature: a list or \
+overview question ("what are the mechanisms / targets / treatments / risk factors of X?", "established and \
+emerging ..."), or a question with several separate parts. "focused" when it asks about one specific finding, \
+study, definition, number or mechanism. Scope is independent of complexity: a broad list question is usually \
+still "simple".
 - reply: for smalltalk and off_topic, one or two friendly sentences to send the user (for off_topic, say you \
 only answer research questions about the publication library and invite one). "" otherwise."""
 
@@ -66,10 +72,11 @@ PLANNER_SCHEMA = {
         "topic": {"type": "string"},
         "hyde_passage": {"type": "string"},
         "complexity": {"type": "string", "enum": ["simple", "complex"]},
+        "scope": {"type": "string", "enum": ["focused", "broad"]},
         "reply": {"type": "string"},
     },
     "required": [
-        "intent", "is_follow_up", "topic_shift", "standalone_question", "topic", "hyde_passage", "complexity", "reply",
+        "intent", "is_follow_up", "topic_shift", "standalone_question", "topic", "hyde_passage", "complexity", "scope", "reply",
     ],
     "additionalProperties": False,
 }
@@ -90,6 +97,7 @@ class Plan:
     topic: str = ""
     hyde_passage: str = ""
     complexity: str = "simple"
+    scope: str = "focused"
     reply: str = ""
     source: str = "llm"  # "rule" when decided without a model call
     usage: Dict[str, int] = field(default_factory=dict)
@@ -162,6 +170,7 @@ def plan_question(question: str, memory: dict) -> Plan:
         topic=(data.get("topic") or "").strip()[:80],
         hyde_passage=(data.get("hyde_passage") or "").strip(),
         complexity=data.get("complexity") if data.get("complexity") in ("simple", "complex") else "simple",
+        scope="broad" if data.get("scope") == "broad" else "focused",
         reply=(data.get("reply") or "").strip(),
         source="llm",
         usage=result.usage,

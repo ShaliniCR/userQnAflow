@@ -16,7 +16,7 @@ def test_new_conversation_full_flow(qa):
     assert steps(r) == ["conversation", "planner", "context", "embedding", "vector_search", "rerank", "answer", "save"]
     vs = next(s for s in r["trace"] if s["step"] == "vector_search")
     rr = next(s for s in r["trace"] if s["step"] == "rerank")
-    assert len(vs["detail"]["results"]) == 10
+    assert len(vs["detail"]["results"]) == min(config.RETRIEVE_K, db.publications().count_documents({}))
     assert 1 <= len(rr["detail"]["results"]) <= 5
     # Question and answer saved with the conversation ID
     doc = db.conversations().find_one({"_id": r["conversation_id"]})

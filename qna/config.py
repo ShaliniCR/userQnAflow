@@ -1,5 +1,6 @@
 """All settings come from environment variables (or a .env file). Defaults suit local development."""
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -45,18 +46,45 @@ class Config:
         self.EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-2")
         self.EMBEDDING_DIM = _int("EMBEDDING_DIM", 768)
 
-        # Claude. The SDK also resolves credentials from `ant auth login` when no key is set.
+        # Ingestion. "hybrid" (default): each page goes to a Gemini vision model with its text layer and comes
+        # back as headings, text, tables (Markdown), formulas (LaTeX) and figures (caption + description);
+        # chunks follow sections, with one chunk per table and per figure. "simple": plain text, sentence
+        # chunks of ~1100 characters per page (no model calls; used by the tests).
+        self.INGEST_STRATEGY = os.getenv("INGEST_STRATEGY", "hybrid").strip().lower()
+        self.PARSE_MODEL = os.getenv("PARSE_MODEL", "gemini-3.8-flash")
+        self.PARSE_WORKERS = _int("PARSE_WORKERS", 6)
+        self.PARSE_THINKING = os.getenv("PARSE_THINKING", "low").strip().lower()  # "" = model default
+        self.PARSE_CACHE_DIR = os.getenv("PARSE_CACHE_DIR", str(Path(__file__).resolve().parent.parent / ".parse_cache"))
+        # Grounding check: share of numbers / words in the model's text and tables that must occur in the
+        # PDF's own text layer, else the page falls back to the raw text layer.
+        self.PARSE_MIN_NUMBER_MATCH = _float("PARSE_MIN_NUMBER_MATCH", 0.97)
+        self.PARSE_MIN_WORD_MATCH = _float("PARSE_MIN_WORD_MATCH", 0.95)
+        self.CHUNK_MAX_TOKENS = _int("CHUNK_MAX_TOKENS", 450)
+
+        # Text generation (planner, answers, summaries): "gemini" (default, uses GEMINI_API_KEY) or "anthropic".
+        self.LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+        # Claude, only when LLM_PROVIDER=anthropic. The SDK also resolves `ant auth login` credentials.
         self.ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
         # Model routing: a small model runs the planner sub-agent and memory summaries; answers go to
-        # the standard model, and questions the planner marks "complex" go to the most capable model.
-        self.MODEL_FAST = os.getenv("MODEL_FAST", "claude-haiku-5-5")
-        self.MODEL_ANSWER = os.getenv("MODEL_ANSWER", "claude-sonnet-5-5")
-        self.MODEL_ANSWER_COMPLEX = os.getenv("MODEL_ANSWER_COMPLEX", "claude-opus-5-5")
+        # the standard model, and questions the planner marks "complex" go to the complex-answer model
+        # (with more thinking).
+        defaults = {
+            "gemini": ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.8-flash"),
+            "anthropic": ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"),
+        }.get(self.LLM_PROVIDER, ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.8-flash"))
+        self.MODEL_FAST = os.getenv("MODEL_FAST", defaults[0])
+        self.MODEL_ANSWER = os.getenv("MODEL_ANSWER", defaults[1])
+        self.MODEL_ANSWER_COMPLEX = os.getenv("MODEL_ANSWER_COMPLEX", defaults[2])
         self.REFUSAL_FALLBACKS = _bool("REFUSAL_FALLBACKS", True)
 
-        # Retrieval: vector search returns RETRIEVE_K chunks, the reranker keeps RERANK_K.
-        self.RETRIEVE_K = _int("RETRIEVE_K", 10)
+        # Retrieval: vector search returns RETRIEVE_K chunks, the reranker keeps RERANK_K (RERANK_K_BROAD when
+        # the planner rates the question broad: a list or overview such as "what are the targets in PAH?").
+        # At most MAX_CHUNKS_PER_PAPER of the kept chunks come from one paper (0 = no limit), so one paper whose
+        # abstract matches a broad question well cannot fill every slot.
+        self.RETRIEVE_K = _int("RETRIEVE_K", 30)
         self.RERANK_K = _int("RERANK_K", 5)
+        self.RERANK_K_BROAD = _int("RERANK_K_BROAD", 8)
+        self.MAX_CHUNKS_PER_PAPER = _int("MAX_CHUNKS_PER_PAPER", 2)
         self.NUM_CANDIDATES = _int("NUM_CANDIDATES", 150)
         # Chunks whose cosine similarity to the question is below this are dropped as irrelevant.
         self.MIN_SIMILARITY = _float("MIN_SIMILARITY", 0.65)

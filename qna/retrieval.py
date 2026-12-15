@@ -1,4 +1,4 @@
-"""Retrieval: Gemini embedding -> MongoDB vector search (top 10) -> rerank (top 5).
+"""Retrieval: Gemini embedding -> MongoDB vector search (top 30) -> rerank (top 5, or 8 for broad questions).
 
 HyDE: the question and the planner's hypothetical abstract are embedded in one batch call and their
 vectors averaged. A passage written like an answer sits closer to real answering passages than a short
@@ -14,6 +14,11 @@ Reranking the rest to the top 5:
     it is on the same topic.
   * Heuristic fallback (no key, or the Voyage call fails): 0.75 x cosine + 0.25 x keyword overlap, then
     maximal marginal relevance (MMR) so the five are diverse rather than near-copies.
+
+Spread across papers: for a broad question (a list or overview, as rated by the planner) at most
+MAX_CHUNKS_PER_PAPER of the kept chunks come from one paper. Without it, the abstract and introduction of
+one review that matches the question's wording fill every slot, and the answer covers only that review.
+Focused questions keep pure relevance order, since their best evidence is often several chunks of one paper.
 """
 import logging
 import re
@@ -27,7 +32,8 @@ from .embeddings import embed, normalize
 
 logger = logging.getLogger(__name__)
 
-_PROJECTION = {"text": 1, "title": 1, "doi": 1, "pmid": 1, "page": 1, "metadata": 1, "publication_id": 1, "embedding": 1}
+_PROJECTION = {"text": 1, "title": 1, "doi": 1, "pmid": 1, "page": 1, "metadata": 1, "publication_id": 1, "embedding": 1,
+               "chunk_type": 1, "section": 1}
 _LOCAL_SCAN_LIMIT = 50000
 _STOP = set(
     "a an and are as at be by can do does for from has have how in is it its of on or that the their them "
@@ -146,33 +152,67 @@ def rerank(candidates: List[dict], qvec: List[float], question: str, k: Optional
     return _strip_vectors(_mmr_select(_gate(candidates, qvec, question), k, mmr_lambda))
 
 
-def select_top(candidates: List[dict], qvec: List[float], question: str, k: Optional[int] = None) -> Tuple[List[dict], dict]:
-    """Top 10 -> top 5. Voyage reranker when enabled, the heuristic otherwise or if Voyage fails.
+def _paper_key(c: dict) -> str:
+    return str(c.get("doi") or c.get("publication_id") or c.get("title") or "")
 
-    Both share the relevance gate, so an out-of-library question is still answered "not found"
+
+def spread_across_papers(ranked: List[dict], k: int, per_paper: int) -> List[dict]:
+    """Take the best k from a ranked list with at most per_paper chunks per paper.
+
+    If fewer papers than that qualify, the free slots are filled with the next best chunks in rank order,
+    so the answer never gets fewer chunks than it would without the limit.
+    """
+    if per_paper <= 0:
+        return ranked[:k]
+    chosen, skipped, count = [], [], {}
+    for c in ranked:
+        if len(chosen) == k:
+            break
+        key = _paper_key(c)
+        if count.get(key, 0) < per_paper:
+            chosen.append(c)
+            count[key] = count.get(key, 0) + 1
+        else:
+            skipped.append(c)
+    chosen += skipped[: k - len(chosen)]
+    return chosen
+
+
+def select_top(candidates: List[dict], qvec: List[float], question: str, k: Optional[int] = None,
+               per_paper: int = 0) -> Tuple[List[dict], dict]:
+    """Top 30 -> top k. Voyage reranker when enabled, the heuristic otherwise or if Voyage fails.
+
+    per_paper > 0 caps how many of the k chunks one paper may supply (used for broad questions).
+    Both rerankers share the relevance gate, so an out-of-library question is still answered "not found"
     without spending a rerank call.
     """
     k = k or config.RERANK_K
     pool = _gate(candidates, qvec, question)
     if not pool:
         return [], {"method": "none", "reason": "no chunk passed the relevance threshold"}
+    want = len(pool) if per_paper > 0 else k  # with a per-paper cap, rank everything, then pick
+    extra = {"per_paper": per_paper} if per_paper > 0 else {}
     if reranker.enabled():
         try:
-            order, tokens = reranker.voyage_rerank(question, pool, k)
-            chosen = []
-            for idx, score in order:
-                chosen.append({**pool[idx], "rerank_score": score, "relevance": score})
-            return _strip_vectors(chosen), {"method": "voyage", "model": config.VOYAGE_RERANK_MODEL, "tokens": tokens}
+            order, tokens = reranker.voyage_rerank(question, pool, want)
+            ranked = [{**pool[idx], "rerank_score": score, "relevance": score} for idx, score in order]
+            chosen = spread_across_papers(ranked, k, per_paper)
+            return _strip_vectors(chosen), {"method": "voyage", "model": config.VOYAGE_RERANK_MODEL, "tokens": tokens, **extra}
         except Exception as e:  # network, auth, quota: never fail the answer because of the reranker
             logger.warning("Voyage rerank failed, using heuristic reranker: %s", e)
-            return _strip_vectors(_mmr_select(pool, k, 0.75)), {"method": "heuristic", "fallback_reason": str(e)[:200]}
-    return _strip_vectors(_mmr_select(pool, k, 0.75)), {"method": "heuristic"}
+            chosen = spread_across_papers(_mmr_select(pool, want, 0.75), k, per_paper)
+            return _strip_vectors(chosen), {"method": "heuristic", "fallback_reason": str(e)[:200], **extra}
+    chosen = spread_across_papers(_mmr_select(pool, want, 0.75), k, per_paper)
+    return _strip_vectors(chosen), {"method": "heuristic", **extra}
 
 
-def retrieve(standalone_question: str, hyde_passage: str = "") -> dict:
+def retrieve(standalone_question: str, hyde_passage: str = "", broad: bool = False) -> dict:
+    """broad=True (a list or overview question): keep RERANK_K_BROAD chunks, at most MAX_CHUNKS_PER_PAPER per paper."""
     qvec, svec, hyde_used = query_vectors(standalone_question, hyde_passage)
     candidates, info = vector_search(svec)
-    top, rerank_info = select_top(candidates, qvec, standalone_question)
+    k = config.RERANK_K_BROAD if broad else config.RERANK_K
+    per_paper = config.MAX_CHUNKS_PER_PAPER if broad else 0
+    top, rerank_info = select_top(candidates, qvec, standalone_question, k=k, per_paper=per_paper)
     for c in candidates:
         c.pop("embedding", None)
     return {

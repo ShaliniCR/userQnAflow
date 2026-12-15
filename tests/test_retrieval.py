@@ -63,7 +63,8 @@ def test_hyde_can_be_disabled(embed_spy, monkeypatch):
     assert len(embed_spy.calls[0][0]) == 1
 
 
-def test_vector_search_returns_top_10_by_similarity(library):
+def test_vector_search_returns_top_k_by_similarity(library, monkeypatch):
+    monkeypatch.setattr(config, "RETRIEVE_K", 10)
     vec = fake_embed(["semaglutide weight loss trials obesity"])[0]
     results, info = retrieval.vector_search(vec)
     assert info["method"] == "in_app_cosine"
@@ -118,7 +119,7 @@ def test_atlas_vector_search_stage(monkeypatch, mongo):
     results, info = retrieval.vector_search([0.1] * 768)
     stage = captured["pipeline"][0]["$vectorSearch"]
     assert stage["index"] == config.VECTOR_INDEX and stage["path"] == "embedding"
-    assert stage["limit"] == 10 and stage["numCandidates"] >= 100
+    assert stage["limit"] == config.RETRIEVE_K and stage["numCandidates"] >= 100
     assert info["method"] == "atlas_vector_search"
     assert abs(results[0]["vector_score"] - 0.8) < 1e-9  # (1 + cos) / 2 converted back to cosine
 
